@@ -8,6 +8,9 @@ namespace Family {
         public string user { get; set; default = ""; }
         public string ip { get; set; default = ""; }
         public bool online { get; set; default = false; }
+        /* When its sign-in runs out (0: never, or not said), and whether it has */
+        public int64 key_expiry { get; set; default = 0; }
+        public bool key_expired { get; set; default = false; }
     }
 
     public class Tailnet : Object {
@@ -63,6 +66,12 @@ namespace Family {
                 ip = ips.length > 0 ? ips[0] : "",
                 online = node.has_member ("Online") && node.get_boolean_member ("Online")
             };
+            var expiry = str (node, "KeyExpiry");
+            var expires = expiry != "" ? new DateTime.from_iso8601 (expiry, null) : null;
+            if (expires != null) {
+                result.key_expiry = expires.to_unix ();
+            }
+            result.key_expired = node.has_member ("Expired") && node.get_boolean_member ("Expired");
             var user_id = num (node, "UserID").to_string ();
             if (users != null && users.has_member (user_id)) {
                 result.user = str (users.get_object_member (user_id), "LoginName");

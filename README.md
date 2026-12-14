@@ -76,6 +76,19 @@ agent in it serves it on port 3390 the same way as View Screen, with control. It
 disconnects. Only the Oculus plug connects to it: the password is made for each connection, so other RDP clients
 can't.
 
+## Weekend hours
+
+`malcontent` has one daily schedule and one daily limit. For different hours at weekends the service keeps both sets and
+writes the day's into `malcontent`: when the day changes, at startup, and before it answers whether an account may sign
+in. Weekend hours start on Saturday and Sunday mornings and end on Friday and Saturday nights; the weekend's daily time
+is for Saturday and Sunday.
+
+## Age ratings
+
+Screen Time & Limits sets an age limit on an account as `malcontent`'s OARS filter, which Flatpak enforces on installs.
+A request to install carries the app's rating and icon from the child's own app catalog, and says when the rating is
+above the limit. With a linked parent every install still asks, whatever the rating.
+
 ## App usage
 
 For accounts with Screen Time limits, or managed by a parent from another computer, the service keeps four weeks of

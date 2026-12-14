@@ -1,12 +1,14 @@
-/* A user's three policies in malcontent, as text that can travel between computers: session limits, blocked apps and
- * the web filter. Writing needs the revision of what is being replaced. */
+/* A user's policies, as text that can travel between computers: malcontent's session limits, blocked apps and web
+ * filter, and the service's own weekend hours. Writing needs the revision of what is being replaced. */
 namespace Family {
     public class Policies : Object {
-        public const string[] KINDS = { "limits", "apps", "web" };
+        public const string[] KINDS = { "limits", "apps", "web", "week" };
 
         private Mct.Manager manager;
+        private TimeKeeper time_keeper;
 
-        public Policies (DBusConnection bus) {
+        public Policies (DBusConnection bus, TimeKeeper time_keeper) {
+            this.time_keeper = time_keeper;
             manager = new Mct.Manager (bus);
         }
 
@@ -21,6 +23,8 @@ namespace Family {
                 case "web":
                     var web = yield manager.get_web_filter_async (uid, Mct.ManagerGetValueFlags.NONE, null);
                     return web.serialize ();
+                case "week":
+                    return time_keeper.week.get_plan ((uint) uid);
                 default:
                     throw new Error.INVALID ("Unknown policy");
             }
@@ -45,6 +49,10 @@ namespace Family {
                 case "web":
                     yield manager.set_web_filter_async (
                         uid, Mct.WebFilter.deserialize (value, uid), Mct.ManagerSetValueFlags.NONE, null);
+                    break;
+                case "week":
+                    time_keeper.week.set_plan ((uint) uid, value);
+                    yield time_keeper.apply_week ((uint) uid, true);
                     break;
             }
             return yield read (uid, kind);

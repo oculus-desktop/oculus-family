@@ -191,6 +191,59 @@ void test_requests () {
     assert_null (store.take_grant (1001, key, 10));
 }
 
+void test_week () {
+    try {
+        var directory = DirUtils.make_tmp ("family-week-XXXXXX");
+        var week = new Family.Week (directory);
+        // School days 7:00 to 20:00 with an hour, weekends 9:00 to 22:00 with three
+        week.set_plan (1001, Variant.parse (new VariantType ("a{sv}"),
+            "{'Scheduled': <true>, 'Budgeted': <true>, 'Weekdays': <(uint32 25200, uint32 72000, uint32 3600)>, " +
+            "'Weekend': <(uint32 32400, uint32 79200, uint32 10800)>}"));
+
+        // Kept over a restart
+        week = new Family.Week (directory);
+        assert (week.on (1002, new DateTime.local (2026, 12, 14, 12, 0, 0)) == null);
+
+        // 2026-12-17 is a Thursday: every day from there to the Monday differs
+        uint[] starts = { 25200, 25200, 32400, 32400, 25200 };
+        uint[] ends = { 72000, 79200, 79200, 72000, 72000 };
+        uint[] daily = { 3600, 3600, 10800, 10800, 3600 };
+        for (var i = 0; i < starts.length; i++) {
+            var day = week.on (1001, new DateTime.local (2026, 12, 17 + i, 12, 0, 0));
+            assert (day.scheduled && day.budgeted);
+            assert (day.start == starts[i]);
+            assert (day.end == ends[i]);
+            assert (day.daily == daily[i]);
+        }
+
+        // A Friday whose weekend end is before the school morning keeps its own end
+        week.set_plan (1001, Variant.parse (new VariantType ("a{sv}"),
+            "{'Scheduled': <true>, 'Budgeted': <false>, 'Weekdays': <(uint32 50000, uint32 72000, uint32 0)>, " +
+            "'Weekend': <(uint32 1000, uint32 40000, uint32 0)>}"));
+        assert (week.on (1001, new DateTime.local (2026, 12, 18, 12, 0, 0)).end == 72000);
+
+        foreach (unowned var bad in new string[] {
+            "{'Scheduled': <true>}",
+            "{'Scheduled': <true>, 'Budgeted': <false>, 'Weekdays': <(uint32 9, uint32 9, uint32 0)>, " +
+            "'Weekend': <(uint32 0, uint32 9, uint32 0)>}"
+        }) {
+            try {
+                week.set_plan (1001, Variant.parse (new VariantType ("a{sv}"), bad));
+                assert_not_reached ();
+            } catch (GLib.Error e) {
+                assert (e is IOError.INVALID_ARGUMENT);
+            }
+        }
+
+        week.set_plan (1001, Family.Week.none ());
+        assert (week.accounts ().length == 0);
+        FileUtils.remove (Path.build_filename (directory, "weekends.json"));
+        DirUtils.remove (directory);
+    } catch (GLib.Error e) {
+        error ("%s", e.message);
+    }
+}
+
 int main (string[] args) {
     Test.init (ref args);
     Sodium.init ();
@@ -201,5 +254,6 @@ int main (string[] args) {
     Test.add_func ("/family/revision", test_revision);
     Test.add_func ("/family/mail", test_mail);
     Test.add_func ("/family/requests", test_requests);
+    Test.add_func ("/family/week", test_week);
     return Test.run ();
 }

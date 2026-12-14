@@ -2,7 +2,7 @@
  * neither read it nor make one up. A mailbox keeps those addressed to devices that are away. */
 namespace Family {
     public const int64 MESSAGE_LIFETIME = 24 * 3600;
-    public const int MAX_MESSAGE = 16 * 1024;
+    public const int MAX_MESSAGE = 48 * 1024;
 
     public class Envelope : Object {
         public string id { get; set; default = ""; }

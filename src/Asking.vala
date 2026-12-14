@@ -226,7 +226,8 @@ namespace Family {
         }
 
         /* One request to each parent; the first to answer settles it */
-        private string ask (int uid, string person, string kind, string action, string message, string detail) throws Error {
+        private string ask (int uid, string person, string kind, string action, string message, string detail,
+                            CatalogEntry? app = null) throws Error {
             var existing = latest (uid, kind, action, detail);
             if (existing != null && existing.state == "waiting") {
                 return existing.group;
@@ -238,6 +239,11 @@ namespace Family {
                     kind = kind, action = action, message = message, detail = detail, uid = uid,
                     created = now (), expires = now () + MESSAGE_LIFETIME
                 };
+                if (app != null) {
+                    request.age = app.age;
+                    request.over = app.over;
+                    request.icon = app.icon;
+                }
                 if (!requests.add (request)) {
                     throw new Error.REFUSED (_("Too many requests are waiting for an answer."));
                 }
@@ -423,7 +429,15 @@ namespace Family {
             foreach (unowned var line in (output ?? "").split ("\n")) {
                 var columns = line.split ("\t");
                 if (columns.length > 1 && columns[0].strip () == app_ref) {
-                    ask (uid, person, "install", remote, columns[1].strip (), app_ref);
+                    Mct.AppFilter? filter = null;
+                    try {
+                        filter = yield new Mct.Manager (yield Bus.get (BusType.SYSTEM)).get_app_filter_async (
+                            uid, Mct.ManagerGetValueFlags.NONE, null);
+                    } catch (GLib.Error e) {
+                        debug ("No app filter: %s", e.message);
+                    }
+                    var app = new CatalogEntry (remote, app_ref, filter);
+                    ask (uid, person, "install", remote, columns[1].strip (), app_ref, app);
                     return;
                 }
             }

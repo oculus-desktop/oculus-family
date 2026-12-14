@@ -17,6 +17,11 @@ namespace Family {
         public string message { get; set; default = ""; }
         /* The exact command, or the app and where it comes from */
         public string detail { get; set; default = ""; }
+        /* For an install: the youngest age the app is rated for ("" if unrated), "true" if that is above the limit
+         * set for the account, and its icon as a base64 PNG. From the computer's own app catalog. */
+        public string age { get; set; default = ""; }
+        public string over { get; set; default = ""; }
+        public string icon { get; set; default = ""; }
         /* waiting, approved, declined, done, failed */
         public string state { get; set; default = "waiting"; }
         /* The local user concerned: who asked, or who is to answer */
@@ -25,7 +30,8 @@ namespace Family {
         public int64 expires { get; set; default = 0; }
 
         private const string[] STRINGS = {
-            "id", "group", "link", "user", "person", "kind", "action", "message", "detail", "state"
+            "id", "group", "link", "user", "person", "kind", "action", "message", "detail", "state", "age", "over",
+            "icon"
         };
 
         public void write (Json.Builder builder) {

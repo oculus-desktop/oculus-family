@@ -60,7 +60,7 @@ namespace Family {
             asking.changed.connect (() => requests_changed ());
             yield lockdown.apply (store.managed (), supervised_users ());
             yield update_listener ();
-            policies = new Policies (connection);
+            policies = new Policies (connection, time_keeper);
             web_filters.refresh_addresses.begin (regular_users ());
             Timeout.add_seconds (30, () => {
                 tick.begin ();
@@ -218,9 +218,21 @@ namespace Family {
             builder.end_array ();
 
             builder.set_member_name ("devices").begin_array ();
+            // For the warning before a managed computer drops off the tailnet: it says so itself, to nobody
+            var peers = new HashTable<string, Peer> (str_hash, str_equal);
+            try {
+                Peer self;
+                string[] ips;
+                string state;
+                foreach (var peer in yield tailnet.status (out self, out ips, out state)) {
+                    peers[peer.id] = peer;
+                }
+            } catch (GLib.Error e) {
+                debug ("No Tailscale status: %s", e.message);
+            }
             foreach (var link in store.links) {
                 if (!link.parent && link.owner_uid == uid) {
-                    describe (builder, link);
+                    describe (builder, link, peers[link.device_id]);
                 }
             }
             builder.end_array ();
@@ -244,8 +256,12 @@ namespace Family {
         }
 
         /* Everything about a link except its keys */
-        private void describe (Json.Builder builder, Link link) {
+        private void describe (Json.Builder builder, Link link, Peer? peer = null) {
             builder.begin_object ();
+            if (peer != null) {
+                builder.set_member_name ("key-expires").add_int_value (peer.key_expiry);
+                builder.set_member_name ("key-expired").add_boolean_value (peer.key_expired);
+            }
             builder.set_member_name ("id").add_string_value (link.id);
             builder.set_member_name ("device-id").add_string_value (link.device_id);
             builder.set_member_name ("device-name").add_string_value (link.device_name);
@@ -763,6 +779,18 @@ namespace Family {
         /* ---- Asking a parent ---- */
 
         /* Whether the caller has a parent to ask: installing is then asking */
+        /* The caller's age rating limit as OARS values, empty without one: for Oculus Software to mark apps above it */
+        public async HashTable<string, string> get_age_filter (BusName sender) throws GLib.Error {
+            var uid = yield caller_uid (sender);
+            var filter = yield new Mct.Manager (bus).get_app_filter_async (uid, Mct.ManagerGetValueFlags.NONE, null);
+            var values = new HashTable<string, string> (str_hash, str_equal);
+            foreach (unowned var section in filter.get_oars_sections ()) {
+                var value = (int) filter.get_oars_value (section);
+                values[section] = ((AppStream.ContentRatingValue) value).to_string ();
+            }
+            return values;
+        }
+
         public async bool can_ask (BusName sender) throws GLib.Error {
             return asking.supervises (yield caller_uid (sender));
         }
@@ -854,6 +882,23 @@ namespace Family {
         }
 
         /* For pam_oculus_family: may this account be signed in to or unlocked now? */
+        /* An account's weekend hours (see Week), for the settings on this computer */
+        public async string get_week (string user, BusName sender) throws GLib.Error {
+            yield may_see (sender, user);
+            return time_keeper.week.get_plan ((uint) uid_of (user)).print (true);
+        }
+
+        public async void set_week (string user, string plan, BusName sender) throws GLib.Error {
+            // The permission the settings page is unlocked with, which also allows changing the other limits
+            yield authorize (sender, "com.oculusdesktop.settings.screentime-limits.administration");
+            var uid = uid_of (user);
+            if (uid < 1000) {
+                throw new Error.REFUSED (_("Permission was not granted."));
+            }
+            time_keeper.week.set_plan ((uint) uid, Variant.parse (new VariantType ("a{sv}"), plan));
+            yield time_keeper.apply_week ((uint) uid, true);
+        }
+
         public async void check_access (string user, BusName sender, out bool allowed, out string reason)
                 throws GLib.Error {
             yield may_see (sender, user);

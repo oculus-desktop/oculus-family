@@ -38,6 +38,9 @@ namespace Family {
 
         private DBusConnection bus;
         private Mct.Manager manager;
+        public Week week { get; private set; }
+        /* uid to the date its weekend plan was last written into malcontent for */
+        private HashTable<uint, string> applied = new HashTable<uint, string> (direct_hash, direct_equal);
         private string path;
         /* "uid/date" to seconds */
         private HashTable<string, Count> usage = new HashTable<string, Count> (str_hash, str_equal);
@@ -50,6 +53,7 @@ namespace Family {
             this.bus = bus;
             manager = new Mct.Manager (bus);
             path = Path.build_filename (state_dir, "usage.json");
+            week = new Week (state_dir);
         }
 
         public void start () {
@@ -74,7 +78,36 @@ namespace Family {
             return used != null ? (uint64) used.value : 0;
         }
 
+        /* Puts today's hours of a weekend plan into malcontent: once a day, or when `force`d by a change to it */
+        public async void apply_week (uint uid, bool force) throws GLib.Error {
+            var date = today ();
+            var day = week.on (uid, new DateTime.now_local ());
+            if (day == null || (!force && applied[uid] == date)) {
+                return;
+            }
+            var current = yield manager.get_session_limits_async (
+                (Posix.uid_t) uid, Mct.ManagerGetValueFlags.NONE, null);
+            var builder = new Mct.SessionLimitsBuilder ();
+            // Keeps any extra time a parent gave
+            builder.set_from_instance (current);
+            builder.set_daily_schedule (day.scheduled, day.start, day.end);
+            builder.set_daily_limit (day.budgeted, day.daily);
+            yield manager.set_session_limits_async (
+                (Posix.uid_t) uid, builder.end (), Mct.ManagerSetValueFlags.NONE, null);
+            applied[uid] = date;
+        }
+
+        private async void keep_week (uint uid) {
+            try {
+                yield apply_week (uid, false);
+            } catch (GLib.Error e) {
+                warning ("Could not set today’s hours for %u: %s", uid, e.message);
+            }
+        }
+
         private async Mct.SessionLimits? limits_of (uint uid) {
+            // Before reading them: a sign-in right after midnight must not see yesterday's
+            yield keep_week (uid);
             try {
                 var limits = yield manager.get_session_limits_async (
                     (Posix.uid_t) uid, Mct.ManagerGetValueFlags.NONE, null);
@@ -203,6 +236,10 @@ namespace Family {
             var now = get_monotonic_time ();
             var elapsed = (uint64) int64.min ((now - last_tick) / TimeSpan.SECOND, 3 * INTERVAL);
             last_tick = now;
+            // Also for accounts that aren't signed in: their parent reads these
+            foreach (var uid in week.accounts ()) {
+                yield keep_week (uid);
+            }
             try {
                 var all = yield sessions ();
                 var users = new GenericSet<uint> (direct_hash, direct_equal);

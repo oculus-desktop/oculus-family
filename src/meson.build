@@ -1,5 +1,5 @@
 # What the tests exercise without a daemon
-core_files = files('Protocol.vala', 'Store.vala', 'Sites.vala', 'Revision.vala', 'Mail.vala', 'Requests.vala')
+core_files = files('Protocol.vala', 'Store.vala', 'Sites.vala', 'Revision.vala', 'Mail.vala', 'Requests.vala', 'Week.vala')
 
 # Holds requests for devices that are away. On Oculus the service does that itself: this is for the container, and
 # only installed there
@@ -28,6 +28,7 @@ if not get_option('relay_only')
         'AppBlocks.vala',
         'app-guard.c',
         'Asking.vala',
+        'Catalog.vala',
         'Daemon.vala', 'Ports.vala',
         include_directories: include_directories('.'),
         dependencies: core_deps + [
@@ -35,6 +36,7 @@ if not get_option('relay_only')
             dependency('libsoup-3.0'),
             dependency('polkit-gobject-1'),
             dependency('malcontent-0'),
+            dependency('appstream', version: '>=1.0'),
             valac.find_library('posix'),
         ],
         vala_args: ['--vapidir', meson.project_source_root() / 'vapi', '--pkg', 'config'],

@@ -17,6 +17,7 @@ namespace Family {
         public abstract async string get_time_status (string user) throws GLib.Error;
         public abstract async void ask_time (string user, int minutes) throws GLib.Error;
         public abstract async void register_viewer () throws GLib.Error;
+        public abstract async string get_state () throws GLib.Error;
         public abstract async void desktop_ended () throws GLib.Error;
     }
 
@@ -108,6 +109,15 @@ namespace Family {
 
             hold ();
             watch.begin ();
+            // Days in advance is soon enough, so once an hour
+            Timeout.add_seconds (60, () => {
+                check_keys.begin ();
+                return Source.REMOVE;
+            });
+            Timeout.add_seconds (3600, () => {
+                check_keys.begin ();
+                return Source.CONTINUE;
+            });
             // Not at once: at sign-in the notification server may not be up yet
             Timeout.add_seconds (30, () => {
                 check_time.begin ();
@@ -223,6 +233,54 @@ namespace Family {
                 notification.set_default_action ("app.more-time");
             }
             send_notification ("screen-time", notification);
+        }
+
+        /* A computer managed from here can't be reached once its Tailscale sign-in runs out: said two weeks ahead,
+         * again three days ahead, and when it has happened */
+        private async void check_keys () {
+            try {
+                var parser = new Json.Parser ();
+                parser.load_from_data (yield (yield system ()).get_state ());
+                var now = new DateTime.now_utc ().to_unix ();
+                foreach (var element in parser.get_root ().get_object ().get_array_member ("devices").get_elements ()) {
+                    var device = element.get_object ();
+                    if (!device.has_member ("key-expires")) {
+                        continue;
+                    }
+                    var expires = device.get_int_member ("key-expires");
+                    var expired = device.get_boolean_member ("key-expired");
+                    var id = "key:" + str (device, "id");
+                    var left = expires - now;
+                    var level = expired || (expires > 0 && left <= 0) ? 3
+                                : expires <= 0 ? 0 : left <= 3 * 86400 ? 2 : left <= 14 * 86400 ? 1 : 0;
+                    if (level == 0) {
+                        announced.remove (id);
+                        withdraw_notification (id);
+                        continue;
+                    }
+                    var mark = "%d:%lld".printf (level, expires);
+                    if (announced[id] == mark) {
+                        continue;
+                    }
+                    announced[id] = mark;
+
+                    var name = str (device, "device-name");
+                    var notification = new Notification (
+                        level == 3 ? _("%s has dropped off Tailscale").printf (name)
+                                   : _("%s is about to drop off Tailscale").printf (name)
+                    );
+                    notification.set_body (level == 3
+                        ? _("Its sign-in has expired. Sign in to Tailscale again on that computer.")
+                        : _("Its sign-in expires on %s. Turn off key expiry for it in your Tailscale or Headscale admin settings, or sign in again on that computer.")
+                            .printf (new DateTime.from_unix_local (expires).format ("%x")));
+                    notification.set_icon (new ThemedIcon ("com.oculusdesktop.settings.screentime-limits"));
+                    notification.set_priority (NotificationPriority.HIGH);
+                    send_notification (id, notification);
+                }
+                save_announced ();
+            } catch (GLib.Error e) {
+                debug ("Could not check the linked computers: %s", e.message);
+            }
         }
 
         private void more_time_dialog () {
@@ -378,7 +436,8 @@ namespace Family {
             requests.foreach ((id, request) => announce (id, request));
             // Answered elsewhere, withdrawn or expired
             foreach (var id in announced.get_keys_as_array ()) {
-                if (requests[id] == null) {
+                // "key:…" marks what has been said about a computer, not a request
+                if (!id.has_prefix ("key:") && requests[id] == null) {
                     announced.remove (id);
                     close (id);
                 }
@@ -486,6 +545,30 @@ namespace Family {
             send_notification (id, notification);
         }
 
+        /* What the app catalog on the child's computer says about who the app is for */
+        private static string rating (Json.Object request) {
+            var age = str (request, "age");
+            if (age == "") {
+                return _("No age rating");
+            }
+            var rated = age == "0" ? _("Rated for all ages") : _("Rated for ages %s and up").printf (age);
+            return str (request, "over") == "true"
+                ? _("%s, which is above the limit set for %s").printf (rated, str (request, "person"))
+                : rated;
+        }
+
+        private static Icon request_icon (Json.Object request) {
+            var data = str (request, "icon");
+            if (data != "") {
+                try {
+                    return Gdk.Texture.from_bytes (new Bytes (Base64.decode (data)));
+                } catch (GLib.Error e) {
+                    debug ("%s", e.message);
+                }
+            }
+            return new ThemedIcon ("com.oculusdesktop.settings.screentime-limits");
+        }
+
         private void show_request (string id) {
             var shown = windows[id];
             if (shown != null) {
@@ -509,12 +592,19 @@ namespace Family {
             var dialog = new Granite.MessageDialog (
                 _("%s asks for permission").printf (str (request, "person")),
                 _("On %s: %s").printf (str (request, "device"), what (request)),
-                new ThemedIcon ("com.oculusdesktop.settings.screentime-limits"),
+                request_icon (request),
                 Gtk.ButtonsType.NONE
             );
+            dialog.custom_bin.orientation = Gtk.Orientation.VERTICAL;
+            dialog.custom_bin.spacing = 6;
             var detail = str (request, "kind") == "time" ? "" : str (request, "detail");
             if (str (request, "kind") == "install") {
                 detail = _("%s from %s").printf (detail, str (request, "action"));
+                dialog.custom_bin.append (new Gtk.Label (rating (request)) {
+                    wrap = true,
+                    max_width_chars = 50,
+                    xalign = 0
+                });
             } else if (str (request, "kind") == "website") {
                 detail = _("%s, blocked as: %s").printf (detail, str (request, "message"));
             }

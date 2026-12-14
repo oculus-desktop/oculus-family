@@ -9,6 +9,11 @@ configure_file(input: 'oculus-family-agent.service.in', output: 'oculus-family-a
                install_dir: prefix / 'lib' / 'systemd' / 'user')
 configure_file(input: 'com.oculusdesktop.FamilyAgent.service.in', output: 'com.oculusdesktop.FamilyAgent.service',
                configuration: unit, install_dir: datadir / 'dbus-1' / 'services')
+# A parent's own desktop, off screen
+configure_file(input: 'oculus-remote-desktop@.service.in', output: 'oculus-remote-desktop@.service',
+               configuration: unit, install_dir: prefix / 'lib' / 'systemd' / 'system')
+install_data('oculus-remote-desktop', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
+install_data('oculus-remote-desktop.pam', rename: 'oculus-remote-desktop', install_dir: prefix / 'lib' / 'pam.d')
 install_data('filter-lists.json', install_dir: datadir / 'oculus-family')
 install_data('oculus-daily.conf', install_dir: prefix / 'lib' / 'systemd' / 'system' / 'malcontent-webd-update.timer.d')
 install_data('com.oculusdesktop.Family1.conf', install_dir: datadir / 'dbus-1' / 'system.d')

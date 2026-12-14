@@ -1,0 +1,25 @@
+#!/usr/bin/sh
+# A Pantheon session with no screen: Gala draws to a monitor that exists only in memory, and the parent sees it over
+# RDP. Run as the remote administrator by oculus-remote-desktop@.service.
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+
+# For this login only: the runtime directory goes with it
+drop_in="$XDG_RUNTIME_DIR/systemd/user/com.oculusdesktop.gala@wayland.service.d"
+mkdir -p "$drop_in"
+printf '[Service]\nExecStart=\nExecStart=/usr/bin/gala --headless --virtual-monitor 1280x800\n' \
+    > "$drop_in/50-headless.conf"
+
+# Nobody is at this session: it must not lock (a remote administrator is refused at a lock screen) or suspend the
+# computer for being idle
+gsettings set org.gnome.desktop.screensaver lock-enabled false
+gsettings set org.gnome.desktop.session idle-delay 0
+gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type nothing
+gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type nothing
+
+# An account for looking after the computer needs no first-run tour
+mkdir -p "$HOME/.config/autostart"
+printf '[Desktop Entry]\nType=Application\nHidden=true\n' \
+    > "$HOME/.config/autostart/com.oculusdesktop.onboarding.desktop"
+
+systemctl --user daemon-reload
+exec /usr/bin/pantheon-wayland-session

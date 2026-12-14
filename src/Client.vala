@@ -2,11 +2,15 @@
 namespace Family {
     public class Client : Object {
         private Soup.Session session;
+        /* For what takes the other computer a while to do, such as starting a desktop */
+        private Soup.Session patient;
 
         construct {
             session = new Soup.Session () { timeout = 30 };
             // Straight to the tailnet address, whatever proxy the system uses
             session.set_proxy_resolver (null);
+            patient = new Soup.Session () { timeout = 120 };
+            patient.set_proxy_resolver (null);
         }
 
         /* Whether the device at `address` runs the family service or a relay */
@@ -60,7 +64,8 @@ namespace Family {
 
             Bytes reply;
             try {
-                reply = yield session.send_and_read_async (message, Priority.DEFAULT, cancellable);
+                var sender = method == "desktop" || method == "view-screen" ? patient : session;
+                reply = yield sender.send_and_read_async (message, Priority.DEFAULT, cancellable);
             } catch (GLib.Error e) {
                 throw new Error.UNREACHABLE (_("Could not reach that computer: %s"), e.message);
             }

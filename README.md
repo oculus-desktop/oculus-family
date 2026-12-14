@@ -61,6 +61,21 @@ Limits: someone who boots other media, or has `sudo`, can undo all of it.
 meson setup build && ninja -C build && meson test -C build
 ```
 
+## View Screen
+
+A parent can look at a supervised account's screen while its user is signed in. `oculus-familyd` asks that session's
+agent over the system bus, and the agent starts `gnome-remote-desktop-daemon --oculus-assist` on port 3391: a
+view-only mirror of the main screen that accepts the parent's Tailscale address only, with a password made for that
+one time. The session is not locked, and a notification says who is looking until they leave.
+
+## Remote desktop
+
+"Open Desktop" gives a parent their own Pantheon session on the child's computer, without touching the screen in use.
+`oculus-familyd` starts `oculus-remote-desktop@parent-<name>.service`, a login session with a headless Gala, and the
+agent in it serves it on port 3390 the same way as View Screen, with control. It ends five minutes after the parent
+disconnects. Only the Oculus plug connects to it: the password is made for each connection, so other RDP clients
+can't.
+
 ## App usage
 
 For accounts with Screen Time limits, or managed by a parent from another computer, the service keeps four weeks of

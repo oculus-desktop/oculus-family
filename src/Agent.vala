@@ -16,6 +16,8 @@ namespace Family {
         public abstract async void answer_request (string id, bool approve) throws GLib.Error;
         public abstract async string get_time_status (string user) throws GLib.Error;
         public abstract async void ask_time (string user, int minutes) throws GLib.Error;
+        public abstract async void register_viewer () throws GLib.Error;
+        public abstract async void desktop_ended () throws GLib.Error;
     }
 
     [DBus (name = "com.oculusdesktop.FamilyAgent")]
@@ -56,6 +58,8 @@ namespace Family {
         private Gtk.Window? time_window = null;
         /* Seconds left at the last look, to warn once as each mark is passed */
         private int64 last_remaining = int64.MAX;
+
+        private Viewer viewer;
 
         public Agent () {
             Object (application_id: "com.oculusdesktop.FamilyAgent", flags: ApplicationFlags.IS_SERVICE);
@@ -98,6 +102,10 @@ namespace Family {
             announced_path = Path.build_filename (directory, "announced");
             load_announced ();
 
+            viewer = new Viewer (this);
+            viewer.abandoned.connect (() => end_desktop.begin ());
+            offer_viewing.begin ();
+
             hold ();
             watch.begin ();
             // Not at once: at sign-in the notification server may not be up yet
@@ -108,6 +116,40 @@ namespace Family {
         }
 
         public override void activate () {
+        }
+
+        public override void shutdown () {
+            viewer.stop_all ();
+            base.shutdown ();
+        }
+
+        /* Puts "View Screen" within the system service's reach, again each time that service starts */
+        private async void offer_viewing () {
+            try {
+                var bus = yield Bus.get (BusType.SYSTEM);
+                bus.register_object ("/com/oculusdesktop/FamilyViewer", viewer);
+                Bus.watch_name_on_connection (bus, "com.oculusdesktop.Family1", BusNameWatcherFlags.NONE, () => {
+                    register_viewer.begin ();
+                });
+            } catch (GLib.Error e) {
+                debug ("No screen viewing: %s", e.message);
+            }
+        }
+
+        private async void end_desktop () {
+            try {
+                yield (yield system ()).desktop_ended ();
+            } catch (GLib.Error e) {
+                warning ("Could not end this session: %s", e.message);
+            }
+        }
+
+        private async void register_viewer () {
+            try {
+                yield (yield system ()).register_viewer ();
+            } catch (GLib.Error e) {
+                debug ("No screen viewing: %s", e.message);
+            }
         }
 
         internal async System system () throws GLib.Error {

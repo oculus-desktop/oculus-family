@@ -1,0 +1,4 @@
+#%PAM-1.0
+# Only oculus-familyd starts this, for a parent it has already checked. No password is asked here.
+account    include    system-auth
+session    include    system-auth

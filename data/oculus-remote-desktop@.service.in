@@ -1,0 +1,10 @@
+[Unit]
+Description=Off-screen desktop for %i
+
+[Service]
+User=%i
+# A login session of its own, so that asking for an administrator password works as it does at the screen
+PAMName=oculus-remote-desktop
+Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=pantheon-wayland
+Environment=DESKTOP_SESSION=pantheon-wayland XDG_CURRENT_DESKTOP=Pantheon
+ExecStart=@libexecdir@/oculus-remote-desktop

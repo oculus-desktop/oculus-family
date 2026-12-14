@@ -941,6 +941,126 @@ namespace Family {
             return app_usage.to_json_day ((uint) supervised (link, user).pw_uid, date);
         }
 
+        /* ---- View Screen ---- */
+
+        /* The session agent of each account that has one, as the system bus names it */
+        private HashTable<int, string> viewers = new HashTable<int, string> (direct_hash, direct_equal);
+
+        public async void register_viewer (BusName sender) throws GLib.Error {
+            viewers[yield caller_uid (sender)] = sender;
+        }
+
+        /* A parent asks to see the screen of a supervised account, from `address` */
+        [DBus (visible = false)]
+        public async string remote_view_screen (Link link, string user, string address) throws GLib.Error {
+            var uid = (int) supervised (link, user).pw_uid;
+            var reply = yield share_screen (uid, link.person, address, false);
+            if (reply == null) {
+                throw new Error.FAILED (_("%s isn’t signed in on that computer.").printf (full_name (user)));
+            }
+            return reply;
+        }
+
+        /* A parent asks for their own desktop, which nobody at the computer sees */
+        [DBus (visible = false)]
+        public async string remote_desktop (Link link, string address) throws GLib.Error {
+            var uid = uid_of (link.account);
+            var reply = yield share_screen ((int) uid, link.person, address, true);
+            if (reply != null) {
+                return reply;
+            }
+            yield systemd_unit ("StartUnit", desktop_unit (link.account));
+            // Its agent reports in once the session is up
+            for (var i = 0; i < 120 && reply == null; i++) {
+                Timeout.add (500, remote_desktop.callback);
+                yield;
+                reply = yield share_screen ((int) uid, link.person, address, true);
+            }
+            if (reply == null) {
+                yield systemd_unit ("StopUnit", desktop_unit (link.account));
+                throw new Error.FAILED (_("The desktop could not be started."));
+            }
+            return reply;
+        }
+
+        private static string desktop_unit (string account) {
+            return "oculus-remote-desktop@%s.service".printf (account);
+        }
+
+        private async void systemd_unit (string method, string unit) throws GLib.Error {
+            yield bus.call ("org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+                            "org.freedesktop.systemd1.Manager", method, new Variant ("(ss)", unit, "replace"),
+                            null, DBusCallFlags.NONE, -1);
+        }
+
+        /* Nobody is using a parent's desktop any more */
+        public async void desktop_ended (BusName sender) throws GLib.Error {
+            var account = user_name (yield caller_uid (sender));
+            foreach (var link in store.links) {
+                if (link.parent && link.account == account) {
+                    yield systemd_unit ("StopUnit", desktop_unit (account));
+                    return;
+                }
+            }
+            throw new Error.REFUSED (_("Permission was not granted."));
+        }
+
+        /* Has the session of `uid` shared, with a password made for this once. What a viewer needs to connect, or
+         * null if the account has no session here. */
+        private async string? share_screen (int uid, string person, string address, bool control) throws GLib.Error {
+            var agent = viewers[uid];
+            if (agent == null) {
+                return null;
+            }
+            var password = random_id ();
+            string fingerprint;
+            try {
+                var reply = yield bus.call (agent, "/com/oculusdesktop/FamilyViewer",
+                                            "com.oculusdesktop.FamilyViewer", "Start",
+                                            new Variant ("(sssb)", person, address, password, control),
+                                            new VariantType ("(s)"), DBusCallFlags.NONE, 25000);
+                reply.get ("(s)", out fingerprint);
+            } catch (GLib.Error e) {
+                if (e is DBusError.SERVICE_UNKNOWN || e is DBusError.NAME_HAS_NO_OWNER) {
+                    viewers.remove (uid);
+                    return null;
+                }
+                message ("Could not share the screen of uid %d: %s", uid, e.message);
+                throw new Error.FAILED (_("The screen could not be shared."));
+            }
+
+            var builder = new Json.Builder ();
+            builder.begin_object ();
+            builder.set_member_name ("port").add_int_value (control ? DESKTOP_PORT : ASSIST_PORT);
+            builder.set_member_name ("username").add_string_value ("parent");
+            builder.set_member_name ("password").add_string_value (password);
+            builder.set_member_name ("fingerprint").add_string_value (fingerprint);
+            builder.end_object ();
+            return to_json (builder.get_root ());
+        }
+
+        /* The parent's side: what a viewer needs to connect, with the computer's address */
+        public async string view_screen (string link_id, string user, BusName sender) throws GLib.Error {
+            var args = new Json.Object ();
+            args.set_string_member ("user", user);
+            return yield ask_for_screen (link_id, "view-screen", args, sender);
+        }
+
+        public async string open_desktop (string link_id, BusName sender) throws GLib.Error {
+            return yield ask_for_screen (link_id, "desktop", new Json.Object (), sender);
+        }
+
+        private async string ask_for_screen (string link_id, string method, Json.Object args, BusName sender)
+                throws GLib.Error {
+            var link = yield own_device (link_id, sender);
+            var peer = yield find_peer (link.device_id);
+            var reply = yield client.call (link, peer.ip, method, args);
+            reply.set_string_member ("address", peer.ip);
+            var node = new Json.Node (Json.NodeType.OBJECT);
+            node.set_object (reply);
+            return to_json (node);
+        }
+
         /* ---- Blocked apps ---- */
 
         /* Asks a parent to allow the app that `key` (a path or Flatpak ref of the caller's blocked list) names */

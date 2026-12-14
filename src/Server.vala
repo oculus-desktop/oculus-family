@@ -138,6 +138,10 @@ namespace Family {
                     return yield daemon.remote_policy (link, str (args, "user"));
                 case "/v1/app-usage":
                     return daemon.remote_app_usage (link, str (args, "user"), str (args, "date"));
+                case "/v1/view-screen":
+                    return yield daemon.remote_view_screen (link, str (args, "user"), address);
+                case "/v1/desktop":
+                    return yield daemon.remote_desktop (link, address);
                 case "/v1/set-policy":
                     return yield daemon.remote_set_policy (link, args);
                 case "/v1/unlink":

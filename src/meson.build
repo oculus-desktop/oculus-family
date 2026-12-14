@@ -28,7 +28,7 @@ if not get_option('relay_only')
         'AppBlocks.vala',
         'app-guard.c',
         'Asking.vala',
-        'Daemon.vala',
+        'Daemon.vala', 'Ports.vala',
         include_directories: include_directories('.'),
         dependencies: core_deps + [
             dependency('gio-unix-2.0'),
@@ -44,7 +44,7 @@ if not get_option('relay_only')
 
     executable(
         'oculus-family-agent',
-        'Agent.vala',
+        'Agent.vala', 'Viewer.vala', 'Ports.vala',
         dependencies: [
             dependency('gio-2.0'),
             dependency('gio-unix-2.0'),

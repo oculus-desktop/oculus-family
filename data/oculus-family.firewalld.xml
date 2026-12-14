@@ -3,4 +3,7 @@
   <short>Oculus Family</short>
   <description>Parental controls between your own devices. The service listens on the Tailscale address only.</description>
   <port protocol="tcp" port="47632"/>
+  <!-- A parent looking at the screen, or using their own desktop; each server takes that parent's address only -->
+  <port protocol="tcp" port="3390"/>
+  <port protocol="tcp" port="3391"/>
 </service>

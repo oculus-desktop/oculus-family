@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=com.oculusdesktop.FamilyAgent
+Exec=@libexecdir@/oculus-family-agent
+SystemdService=oculus-family-agent.service

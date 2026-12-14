@@ -1,0 +1,205 @@
+using Family;
+
+void test_signatures () {
+    var keys = KeyPair.signing ();
+    var other = KeyPair.signing ();
+    var body = request_body ("link", "status", 1000, random_id ());
+    try {
+        var signature = sign (body, keys.secret_key);
+        assert_true (verify (body, signature, keys.public_key));
+        assert_false (verify (body + " ", signature, keys.public_key));
+        assert_false (verify (body, signature, other.public_key));
+        assert_false (verify (body, "", keys.public_key));
+        assert_false (verify (body, signature, "not a key"));
+    } catch (Family.Error e) {
+        assert_not_reached ();
+    }
+}
+
+bool refused (ReplayGuard guard, string nonce, int64 time, int64 now) {
+    try {
+        guard.check ("link", nonce, time, now);
+        return false;
+    } catch (Family.Error e) {
+        return true;
+    }
+}
+
+void test_replays () {
+    var guard = new ReplayGuard ();
+    var nonce = random_id ();
+    assert_false (refused (guard, nonce, 1000, 1000));
+    assert_true (refused (guard, nonce, 1000, 1001));
+    // Still remembered for as long as its time would be accepted
+    assert_true (refused (guard, nonce, 1000, 1000 + MAX_CLOCK_SKEW));
+    assert_true (refused (guard, random_id (), 1000, 1000 + MAX_CLOCK_SKEW + 1));
+    assert_true (refused (guard, random_id (), 2000, 1000));
+    assert_true (refused (guard, "short", 1000, 1000));
+    assert_false (refused (guard, random_id (), 1000, 1000 + MAX_CLOCK_SKEW));
+}
+
+void test_store () {
+    try {
+        var dir = DirUtils.make_tmp ("family-XXXXXX");
+        var path = Path.build_filename (dir, "links.json");
+        var store = new Store (path);
+        store.load ();
+        assert_false (store.managed ());
+
+        var link = new Link () {
+            id = "abc", parent = true, device_id = "node1", account = "parent-alex", owner_uid = -1,
+            my_sign_secret = "secret", created = 5
+        };
+        link.users = { "sam", "kit" };
+        store.links.add (link);
+        var invitation = new Invitation () { device_id = "node2", tailnet_user = "alex", expires = 100 };
+        invitation.users = { "sam" };
+        store.invitations.add (invitation);
+        store.save ();
+
+        Posix.Stat info;
+        Posix.stat (path, out info);
+        assert_true ((info.st_mode & 0777) == 0600);
+
+        var again = new Store (path);
+        again.load ();
+        assert_true (again.managed ());
+        var loaded = again.find ("abc");
+        assert_cmpstr (loaded.account, CompareOperator.EQ, "parent-alex");
+        assert_cmpstr (loaded.my_sign_secret, CompareOperator.EQ, "secret");
+        assert_cmpint (loaded.users.length, CompareOperator.EQ, 2);
+        assert_cmpint (loaded.owner_uid, CompareOperator.EQ, -1);
+
+        assert_nonnull (again.invitation_for ("node2", 99));
+        assert_null (again.invitation_for ("node2", 100));
+        assert_null (again.invitation_for ("node1", 0));
+        assert_false (again.expire_invitations (99));
+        assert_true (again.expire_invitations (100));
+
+        FileUtils.unlink (path);
+        DirUtils.remove (dir);
+    } catch (GLib.Error e) {
+        error ("%s", e.message);
+    }
+}
+
+void test_sites () {
+    assert_cmpstr (SiteRules.normalize (" WWW.Example.COM. "), CompareOperator.EQ, "www.example.com");
+    assert_cmpstr (SiteRules.normalize ("bad host"), CompareOperator.EQ, "");
+    assert_cmpstr (SiteRules.normalize ("a..b"), CompareOperator.EQ, "");
+    var levels = SiteRules.levels ("a.b.example.com");
+    assert_cmpstr (string.joinv (" ", levels), CompareOperator.EQ, "a.b.example.com b.example.com example.com");
+    assert_cmpstr (string.joinv (" ", SiteRules.levels ("localhost")), CompareOperator.EQ, "localhost");
+    assert_cmpstr (SiteRules.cache_name ("https://a-b.net/x.txt"), CompareOperator.EQ,
+                   "https_3a_2f_2fa_2db_2enet_2fx_2etxt");
+
+    var list = "# comment example.org\nnotexample.com\nexample.com.evil\r\nads.net\r\nexample.com";
+    assert_true (SiteRules.list_contains ((char*) list, list.length, "example.com"));
+    assert_true (SiteRules.list_contains ((char*) list, list.length, "notexample.com"));
+    assert_true (SiteRules.list_contains ((char*) list, list.length, "ads.net"));
+    assert_false (SiteRules.list_contains ((char*) list, list.length, "example.org"));
+    assert_false (SiteRules.list_contains ((char*) list, list.length, "ample.com"));
+    assert_false (SiteRules.list_contains ((char*) list, list.length, "example.co"));
+    assert_false (SiteRules.list_contains ((char*) list, 0, "example.com"));
+}
+
+void test_revision () {
+    try {
+        var one = Variant.parse (null, "{'FilterType': <uint32 1>, 'BlockLists': <{'a': 'x', 'b': 'y'}>, 'Sites': <['b.com', 'a.com']>}");
+        var same = Variant.parse (null, "{'Sites': <['a.com', 'b.com']>, 'BlockLists': <{'b': 'y', 'a': 'x'}>, 'FilterType': <uint32 1>}");
+        assert_cmpstr (revision (one), CompareOperator.EQ, revision (same));
+        var other = Variant.parse (null, "{'FilterType': <uint32 1>, 'BlockLists': <{'a': 'y', 'b': 'x'}>, 'Sites': <['b.com', 'a.com']>}");
+        assert_cmpstr (revision (one), CompareOperator.NE, revision (other));
+        // Order inside a pair is part of the value
+        assert_cmpstr (revision (Variant.parse (null, "(uint32 1, uint32 2)")), CompareOperator.NE,
+                       revision (Variant.parse (null, "(uint32 2, uint32 1)")));
+    } catch (GLib.Error e) {
+        error ("%s", e.message);
+    }
+}
+
+void test_mail () {
+    try {
+        var child = KeyPair.sealing ();
+        var parent = KeyPair.sealing ();
+        var stranger = KeyPair.sealing ();
+        var envelope = Envelope.seal ("{\"type\":\"request\"}", "node-parent", "abc", parent.public_key,
+                                      child.secret_key, 1000);
+        var carried = Envelope.read (parse_object (envelope.to_text ()), 1001);
+        assert_cmpstr (carried.open (child.public_key, parent.secret_key), CompareOperator.EQ, "{\"type\":\"request\"}");
+        var refused = false;
+        try {
+            carried.open (child.public_key, stranger.secret_key);
+        } catch (Family.Error e) {
+            refused = true;
+        }
+        assert_true (refused);
+        // Altered on the way
+        var bytes = Base64.decode (carried.sealed_text);
+        bytes[bytes.length - 1] ^= 1;
+        carried.sealed_text = Base64.encode (bytes);
+        refused = false;
+        try {
+            carried.open (child.public_key, parent.secret_key);
+        } catch (Family.Error e) {
+            refused = true;
+        }
+        assert_true (refused);
+
+        var dir = DirUtils.make_tmp ("family-XXXXXX");
+        var box = new Mailbox (Path.build_filename (dir, "mailbox.json"));
+        box.put (envelope, "node-child", 1000);
+        box.put (envelope, "node-child", 1000);
+        assert_cmpint (box.size, CompareOperator.EQ, 1);
+        // Only its recipient gets it or can clear it
+        assert_false (envelope.id in box.collect ("node-other"));
+        assert_true (envelope.id in box.collect ("node-parent"));
+        box.acknowledge ("node-other", { envelope.id });
+        assert_cmpint (box.size, CompareOperator.EQ, 1);
+        var again = new Mailbox (box.path);
+        again.load (1001);
+        assert_cmpint (again.size, CompareOperator.EQ, 1);
+        again.acknowledge ("node-parent", { envelope.id });
+        assert_cmpint (again.size, CompareOperator.EQ, 0);
+        for (var i = 0; i < Mailbox.MAX_PER_SENDER; i++) {
+            again.put (Envelope.seal ("x", "node-parent", "abc", parent.public_key, child.secret_key, 1000), "node-child", 1000);
+        }
+        refused = false;
+        try {
+            again.put (envelope, "node-child", 1000);
+        } catch (Family.Error e) {
+            refused = true;
+        }
+        assert_true (refused);
+        again.expire (1000 + MESSAGE_LIFETIME);
+        assert_cmpint (again.size, CompareOperator.EQ, 0);
+        FileUtils.unlink (box.path);
+        DirUtils.remove (dir);
+    } catch (GLib.Error e) {
+        error ("%s", e.message);
+    }
+}
+
+void test_requests () {
+    var store = new RequestStore ("/nonexistent/requests.json");
+    var key = Grant.key_for ("a", "m", "/usr/bin/id -u");
+    store.grants.add (new Grant () { uid = 1001, key = key, expires = 100 });
+    assert_null (store.take_grant (1000, key, 10));
+    assert_null (store.take_grant (1001, Grant.key_for ("a", "m", "/usr/bin/id -g"), 10));
+    assert_null (store.take_grant (1001, key, 100));
+    assert_nonnull (store.take_grant (1001, key, 10));
+    assert_null (store.take_grant (1001, key, 10));
+}
+
+int main (string[] args) {
+    Test.init (ref args);
+    Sodium.init ();
+    Test.add_func ("/family/signatures", test_signatures);
+    Test.add_func ("/family/replays", test_replays);
+    Test.add_func ("/family/store", test_store);
+    Test.add_func ("/family/sites", test_sites);
+    Test.add_func ("/family/revision", test_revision);
+    Test.add_func ("/family/mail", test_mail);
+    Test.add_func ("/family/requests", test_requests);
+    return Test.run ();
+}

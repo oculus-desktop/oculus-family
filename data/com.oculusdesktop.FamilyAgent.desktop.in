@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Family
+Comment=Requests between a parent and a child
+Exec=gapplication launch com.oculusdesktop.FamilyAgent
+Icon=com.oculusdesktop.settings.screentime-limits
+NoDisplay=true
+DBusActivatable=true

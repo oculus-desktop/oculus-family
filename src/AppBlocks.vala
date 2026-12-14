@@ -1,0 +1,94 @@
+/* The apps each account is not allowed: keeps the guard (app-guard.c) told, says when something was refused, and
+ * unblocks what a parent agrees to. */
+namespace Family {
+    [CCode (cheader_filename = "app-guard.h", has_target = true)]
+    private delegate void GuardDenied (uint uid, string path);
+
+    [CCode (cheader_filename = "app-guard.h", cname = "family_guard_start")]
+    private extern bool guard_start (GuardDenied denied) throws GLib.Error;
+
+    [CCode (cheader_filename = "app-guard.h", cname = "family_guard_set")]
+    private extern void guard_set ([CCode (array_length = false)] uint[] uids,
+                                   [CCode (array_length = false)] string[] paths, int n);
+
+    public class AppBlocks : Object {
+        /* Programs that start other things: blocking one of these would block far more than the app */
+        private const string[] LAUNCHERS = {
+            "bash", "busctl", "env", "flatpak", "gapplication", "gdbus", "gio", "pkexec", "python3", "sh", "sudo",
+            "systemd-run", "xdg-open"
+        };
+
+        /* An account was refused a program */
+        public signal void refused (uint uid, string path);
+
+        private Mct.Manager manager;
+        private bool guarding = false;
+
+        public AppBlocks (DBusConnection bus) {
+            manager = new Mct.Manager (bus);
+        }
+
+        public void start (uid_t[] users) {
+            try {
+                guarding = guard_start (on_denied);
+            } catch (GLib.Error e) {
+                critical ("Blocked apps can't be stopped from starting: %s", e.message);
+            }
+            apply.begin (users);
+        }
+
+        private void on_denied (uint uid, string path) {
+            refused (uid, path);
+        }
+
+        /* The blocked list of an account: paths and Flatpak refs */
+        public async string[] blocked (uid_t uid) {
+            try {
+                var filter = (yield manager.get_app_filter_async (uid, Mct.ManagerGetValueFlags.NONE, null))
+                    .serialize ();
+                var list = filter.lookup_value ("AppFilter", new VariantType ("(bas)"));
+                // An allow list isn't something Screen Time sets
+                if (list != null && !list.get_child_value (0).get_boolean ()) {
+                    return list.get_child_value (1).dup_strv ();
+                }
+            } catch (GLib.Error e) {
+                debug ("No app filter for %u: %s", (uint) uid, e.message);
+            }
+            return {};
+        }
+
+        public async void apply (uid_t[] users) {
+            if (!guarding) {
+                return;
+            }
+            uint[] uids = {};
+            string[] paths = {};
+            var ids = users.copy ();
+            foreach (var uid in ids) {
+                foreach (unowned var key in yield blocked (uid)) {
+                    if (key.has_prefix ("/") && !(Path.get_basename (key) in LAUNCHERS)) {
+                        uids += (uint) uid;
+                        paths += key;
+                    }
+                }
+            }
+            guard_set (uids, paths, paths.length);
+        }
+
+        public async void unblock (uid_t uid, string key) throws GLib.Error {
+            var current = (yield manager.get_app_filter_async (uid, Mct.ManagerGetValueFlags.NONE, null))
+                .serialize ();
+            var values = new VariantDict (current);
+            string[] left = {};
+            foreach (unowned var entry in yield blocked (uid)) {
+                if (entry != key) {
+                    left += entry;
+                }
+            }
+            values.insert_value ("AppFilter",
+                                 new Variant.tuple ({ new Variant.boolean (false), new Variant.strv (left) }));
+            yield manager.set_app_filter_async (
+                uid, Mct.AppFilter.deserialize (values.end (), uid), Mct.ManagerSetValueFlags.NONE, null);
+        }
+    }
+}

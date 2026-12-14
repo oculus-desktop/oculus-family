@@ -1,0 +1,2 @@
+option('relay_only', type: 'boolean', value: false,
+       description: 'Build just oculus-family-relay, for the container image')

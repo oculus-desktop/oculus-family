@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<policyconfig>
+  <vendor>Oculus Desktop</vendor>
+  <vendor_url>https://oculusdesktop.com</vendor_url>
+
+  <action id="com.oculusdesktop.family.invite">
+    <description>Let a parent manage this computer</description>
+    <message>Authentication is required to let a parent manage this computer</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+
+  <action id="com.oculusdesktop.family.cancel">
+    <description>Withdraw an invitation to a parent</description>
+    <message>Authentication is required to withdraw the invitation</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+
+  <action id="com.oculusdesktop.family.unlink">
+    <description>Stop a parent from managing this computer</description>
+    <message>A parent's authentication is required to stop managing this computer</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+
+  <action id="com.oculusdesktop.family.add-device">
+    <description>Manage another computer</description>
+    <message>Authentication is required to manage another computer</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+
+  <action id="com.oculusdesktop.family.manage-device">
+    <description>Change the settings of a computer you manage</description>
+    <message>Authentication is required to change another computer's settings</message>
+    <icon_name>com.oculusdesktop.settings.screentime-limits</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+
+  <action id="com.oculusdesktop.family.allow-website">
+    <description>Allow a blocked website</description>
+    <message>Authentication is required to allow this website</message>
+    <icon_name>com.oculusdesktop.settings.screentime-limits</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+
+  <action id="com.oculusdesktop.family.answer">
+    <description>Approve a request from a child</description>
+    <message>Enter your password to approve this request</message>
+    <icon_name>com.oculusdesktop.settings.screentime-limits</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+
+  <action id="com.oculusdesktop.family.relay">
+    <description>Hold family requests for other devices</description>
+    <message>Authentication is required to change whether this computer holds family requests</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

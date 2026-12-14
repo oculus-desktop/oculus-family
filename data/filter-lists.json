@@ -1,0 +1,51 @@
+{
+  "source": "HaGeZi dns-blocklists (GPL-3.0)",
+  "website": "https://github.com/hagezi/dns-blocklists",
+  "lists": [
+    {
+      "id": "adult",
+      "name": "Adult content",
+      "description": "Pornography and other adult sites",
+      "url": "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/nsfw-onlydomains.txt",
+      "default": true
+    },
+    {
+      "id": "gambling",
+      "name": "Gambling",
+      "description": "Betting and online casinos",
+      "url": "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/gambling.medium-onlydomains.txt",
+      "default": true
+    },
+    {
+      "id": "malware",
+      "name": "Malware and scams",
+      "description": "Sites known to spread malware or steal passwords",
+      "url": "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/tif.medium-onlydomains.txt",
+      "default": true
+    },
+    {
+      "id": "social",
+      "name": "Social media",
+      "description": "Social networks",
+      "url": "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/social-onlydomains.txt",
+      "default": false
+    },
+    {
+      "id": "piracy",
+      "name": "Piracy",
+      "description": "Illegal downloads and streams",
+      "url": "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/anti.piracy-onlydomains.txt",
+      "default": false
+    }
+  ],
+  "always_block": {
+    "id": "bypass",
+    "name": "Ways around the filter",
+    "description": "Encrypted DNS, VPNs and proxies",
+    "url": "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/doh-vpn-proxy-bypass-onlydomains.txt",
+    "default": true
+  },
+  "always_allow": [
+    "tailscale.com"
+  ]
+}

@@ -1,0 +1,38 @@
+# The relay with its own Tailscale device, for a machine that is not on the tailnet itself (or that you would rather
+# keep apart). `TS_AUTHKEY=tskey-... docker compose up -d` (or podman-compose). No port is published: the relay is
+# reachable over the tailnet only.
+services:
+  tailscale:
+    image: docker.io/tailscale/tailscale:stable
+    hostname: family-relay
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      # The relay listens on the tailnet addresses, so they must be real ones in this network namespace
+      TS_USERSPACE: "false"
+    # SELinux otherwise refuses it the tunnel device
+    security_opt:
+      - label=disable
+    devices:
+      - /dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - tailscale-socket:/var/run/tailscale
+  relay:
+    image: ghcr.io/oculus-desktop/family-relay:latest
+    restart: unless-stopped
+    network_mode: service:tailscale
+    security_opt:
+      - label=disable
+    volumes:
+      - tailscale-socket:/var/run/tailscale
+      - relay-data:/var/lib/oculus-family-relay
+
+volumes:
+  tailscale-state:
+  tailscale-socket:
+  relay-data:

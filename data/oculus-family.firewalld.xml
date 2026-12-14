@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>Oculus Family</short>
+  <description>Parental controls between your own devices. The service listens on the Tailscale address only.</description>
+  <port protocol="tcp" port="47632"/>
+</service>

@@ -1,0 +1,12 @@
+[Unit]
+Description=Family requests and notifications
+PartOf=gnome-session-initialized.target
+After=gnome-session-initialized.target
+
+[Service]
+Type=dbus
+BusName=com.oculusdesktop.FamilyAgent
+ExecStart=@libexecdir@/oculus-family-agent
+
+[Install]
+WantedBy=gnome-session-initialized.target

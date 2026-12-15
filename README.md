@@ -102,3 +102,14 @@ when nothing is reported it shows as "Not reported". Kept in `/var/lib/oculus-fa
 Limits: websites, commands run in Terminal and background apps are not listed. The names are only as good as what runs
 in the child's session: a child who writes code could make Gala report the wrong app (Screen Time itself does not
 depend on these reports).
+
+## Activity history
+
+For supervised accounts the service also keeps four weeks of what was watched, visited and opened, in which app and
+when, as the account's activity log (`oculus-activity`) passes it on. A file goes by name, without where it is.
+Recording is on; only the parent can turn it off, from their own computer, and nothing on the child's computer clears
+this copy. It is deleted when the last parent link for the account is removed. Kept in
+`/var/lib/oculus-family/activity.json`, root only.
+
+These are what programs in the account say. A child who can run their own programs can add to the list or keep the
+activity log from reporting.

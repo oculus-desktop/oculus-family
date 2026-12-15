@@ -244,6 +244,75 @@ void test_week () {
     }
 }
 
+private HashTable<string, Variant> report (string kind, string url, string title, string key = "") {
+    var values = new HashTable<string, Variant> (str_hash, str_equal);
+    values["verb"] = new Variant.string (kind == "video" ? "watched" : "visited");
+    values["kind"] = new Variant.string (kind);
+    values["url"] = new Variant.string (url);
+    values["title"] = new Variant.string (title);
+    values["app"] = new Variant.string ("com.oculusdesktop.Marquee");
+    values["key"] = new Variant.string (key);
+    return values;
+}
+
+private Json.Array events_of (Family.ActivityLog log, uint uid) {
+    try {
+        return Family.parse_object (log.to_json_day (uid, "")).get_array_member ("events");
+    } catch (GLib.Error e) {
+        error ("%s", e.message);
+    }
+}
+
+void test_activity () {
+    try {
+        var directory = DirUtils.make_tmp ("family-activity-XXXXXX");
+        var log = new Family.ActivityLog (directory);
+        var now = new DateTime.now_utc ().to_unix ();
+        assert (log.recording (1001));
+
+        assert (log.add (1001, report ("video", "https://youtu.be/a", "Rockets", "k1"), now));
+        var more = report ("video", "https://youtu.be/a", "Rockets", "k1");
+        more["seconds"] = new Variant.uint32 (90);
+        assert (log.add (1001, more, now + 100));
+        assert (events_of (log, 1001).get_length () == 1);
+        var first = events_of (log, 1001).get_object_element (0);
+        assert (first.get_int_member ("seconds") == 90);
+        assert (first.get_int_member ("time") == now);
+
+        // A file goes by name only, and apps and folders are not the parent's to see
+        assert (log.add (1001, report ("file", "file:///home/kid/secret/plan.txt", "plan.txt"), now));
+        assert (!log.add (1001, report ("folder", "file:///home/kid", "kid"), now));
+        assert (!log.add (1001, report ("application", "application://x.desktop", "X"), now));
+        assert (events_of (log, 1001).get_object_element (0).get_string_member ("url") == "");
+        assert (events_of (log, 1002).get_length () == 0);
+
+        // Only so many in a minute
+        var kept = 0;
+        for (var i = 0; i < 200; i++) {
+            if (log.add (1001, report ("webpage", "https://example.org/%d".printf (i), "x\ny"), now + 1000)) {
+                kept++;
+            }
+        }
+        assert (kept == 120);
+        assert (events_of (log, 1001).get_object_element (0).get_string_member ("title") == "x y");
+
+        // Off keeps what there was and takes nothing more, also after a restart
+        log.set_recording (1001, false);
+        log = new Family.ActivityLog (directory);
+        assert (!log.recording (1001));
+        assert (!log.add (1001, report ("webpage", "https://example.org/off", "off"), now + 2000));
+        assert (events_of (log, 1001).get_length () == 122);
+
+        log.forget (1001);
+        assert (log.recording (1001));
+        assert (events_of (log, 1001).get_length () == 0);
+        FileUtils.remove (Path.build_filename (directory, "activity.json"));
+        DirUtils.remove (directory);
+    } catch (GLib.Error e) {
+        error ("%s", e.message);
+    }
+}
+
 int main (string[] args) {
     Test.init (ref args);
     Sodium.init ();
@@ -255,5 +324,6 @@ int main (string[] args) {
     Test.add_func ("/family/mail", test_mail);
     Test.add_func ("/family/requests", test_requests);
     Test.add_func ("/family/week", test_week);
+    Test.add_func ("/family/activity", test_activity);
     return Test.run ();
 }

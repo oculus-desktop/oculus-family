@@ -19,6 +19,7 @@ namespace Family {
         private Policies policies;
         private TimeKeeper time_keeper;
         private AppUsage app_usage;
+        private ActivityLog activity;
         private AppBlocks app_blocks;
         private Mct.Manager filter_watch;
         /* An account tried to start an app it isn't allowed */
@@ -27,6 +28,8 @@ namespace Family {
         public Asking asking { get; private set; }
         /* What GetRequests () returns has changed */
         public signal void requests_changed ();
+        /* What GetActivityState () returns may have changed */
+        public signal void activity_state_changed ();
         private Polkit.Authority authority;
         private DBusConnection bus;
         private bool accepting = false;
@@ -42,6 +45,7 @@ namespace Family {
             lockdown = new Lockdown (tailnet);
             web_filters = new WebFilters (connection);
             app_usage = new AppUsage (STATE_DIR);
+            activity = new ActivityLog (STATE_DIR);
             time_keeper = new TimeKeeper (connection, STATE_DIR);
             time_keeper.used.connect ((uid, seconds, limited) => {
                 // Accounts somebody supervises, not everybody's
@@ -60,7 +64,7 @@ namespace Family {
             asking.changed.connect (() => requests_changed ());
             yield lockdown.apply (store.managed (), supervised_users ());
             yield update_listener ();
-            policies = new Policies (connection, time_keeper);
+            policies = new Policies (connection, time_keeper, activity);
             web_filters.refresh_addresses.begin (regular_users ());
             Timeout.add_seconds (30, () => {
                 tick.begin ();
@@ -78,6 +82,7 @@ namespace Family {
             }
             yield update_listener ();
             yield asking.tick ();
+            activity.save ();
             // Also after an update has replaced a blocked program's file
             yield app_blocks.apply (regular_users ());
         }
@@ -440,6 +445,8 @@ namespace Family {
                 accepting = false;
             }
 
+            activity_state_changed ();
+
             Peer self;
             string[] ips;
             string state;
@@ -520,6 +527,9 @@ namespace Family {
             var uid = supervised (link, str (args, "user")).pw_uid;
             var kind = str (args, "kind");
             var value = yield policies.write (uid, kind, str (args, "value"), str (args, "base"));
+            if (kind == "activity") {
+                activity_state_changed ();
+            }
             if (kind == "web") {
                 // Downloading lists can take minutes: the parent isn't kept waiting for it
                 web_filters.update.begin (uid, (obj, res) => {
@@ -555,8 +565,14 @@ namespace Family {
             foreach (unowned var user in link.users) {
                 if (!(user in supervised_users ())) {
                     yield allow_user_installs (user, true);
+                    // What was kept was kept for that parent
+                    unowned var entry = Posix.getpwnam (user);
+                    if (entry != null) {
+                        activity.forget ((uint) entry.pw_uid);
+                    }
                 }
             }
+            activity_state_changed ();
             yield lockdown.apply (store.managed (), supervised_users ());
             // The request to unlink may have come in over the listener: let its answer out before closing it
             Timeout.add_seconds (2, () => {
@@ -984,6 +1000,51 @@ namespace Family {
         [DBus (visible = false)]
         public string remote_app_usage (Link link, string user, string date) throws GLib.Error {
             return app_usage.to_json_day ((uint) supervised (link, user).pw_uid, date);
+        }
+
+        /* Whether the calling account is supervised, and whether its activity is to be recorded. For a supervised one
+         * only a parent decides that, from their own computer (the "activity" policy). */
+        public async void get_activity_state (BusName sender, out bool supervised, out bool record) throws GLib.Error {
+            var uid = yield caller_uid (sender);
+            supervised = user_name (uid) in supervised_users ();
+            record = !supervised || activity.recording ((uint) uid);
+        }
+
+        /* The account's activity log passes on what was watched, visited and opened. Only supervised accounts are
+         * kept. */
+        public async void report_activity (HashTable<string, Variant> values, BusName sender) throws GLib.Error {
+            var uid = yield caller_uid (sender);
+            if (user_name (uid) in supervised_users ()) {
+                activity.add ((uint) uid, values, now ());
+            }
+        }
+
+        /* One day of an account's activity (`date` "" is today): for itself and for administrators */
+        public async string get_activity (string user, string date, BusName sender) throws GLib.Error {
+            var uid = yield caller_uid (sender);
+            if (uid != 0 && user_name (uid) != user && !is_administrator (uid)) {
+                throw new Error.REFUSED (_("Permission was not granted."));
+            }
+            return activity.to_json_day (uid_of (user), date);
+        }
+
+        /* The same for an account on a linked computer. Nothing is kept here: that computer has to be reachable. */
+        public async string get_device_activity (string link_id, string user, string date, BusName sender)
+                throws GLib.Error {
+            var link = yield own_device (link_id, sender);
+            var args = new Json.Object ();
+            args.set_string_member ("user", user);
+            args.set_string_member ("date", date);
+            var peer = yield find_peer (link.device_id);
+            var reply = yield client.call (link, peer.ip, "activity", args);
+            var node = new Json.Node (Json.NodeType.OBJECT);
+            node.set_object (reply);
+            return to_json (node);
+        }
+
+        [DBus (visible = false)]
+        public string remote_activity (Link link, string user, string date) throws GLib.Error {
+            return activity.to_json_day ((uint) supervised (link, user).pw_uid, date);
         }
 
         /* ---- View Screen ---- */

@@ -1,14 +1,16 @@
 /* A user's policies, as text that can travel between computers: malcontent's session limits, blocked apps and web
- * filter, and the service's own weekend hours. Writing needs the revision of what is being replaced. */
+ * filter, the service's own weekend hours and whether activity is recorded. Writing needs the revision of what is being replaced. */
 namespace Family {
     public class Policies : Object {
-        public const string[] KINDS = { "limits", "apps", "web", "week" };
+        public const string[] KINDS = { "limits", "apps", "web", "week", "activity" };
 
         private Mct.Manager manager;
         private TimeKeeper time_keeper;
+        private ActivityLog activity;
 
-        public Policies (DBusConnection bus, TimeKeeper time_keeper) {
+        public Policies (DBusConnection bus, TimeKeeper time_keeper, ActivityLog activity) {
             this.time_keeper = time_keeper;
+            this.activity = activity;
             manager = new Mct.Manager (bus);
         }
 
@@ -25,6 +27,10 @@ namespace Family {
                     return web.serialize ();
                 case "week":
                     return time_keeper.week.get_plan ((uint) uid);
+                case "activity":
+                    var builder = new VariantBuilder (VariantType.VARDICT);
+                    builder.add ("{sv}", "record", new Variant.boolean (activity.recording ((uint) uid)));
+                    return builder.end ();
                 default:
                     throw new Error.INVALID ("Unknown policy");
             }
@@ -53,6 +59,13 @@ namespace Family {
                 case "week":
                     time_keeper.week.set_plan ((uint) uid, value);
                     yield time_keeper.apply_week ((uint) uid, true);
+                    break;
+                case "activity":
+                    var record = value.lookup_value ("record", VariantType.BOOLEAN);
+                    if (record == null) {
+                        throw new Error.INVALID ("Unknown policy");
+                    }
+                    activity.set_recording ((uint) uid, record.get_boolean ());
                     break;
             }
             return yield read (uid, kind);

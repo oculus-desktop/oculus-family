@@ -55,8 +55,45 @@ polkit.addRule(function(action, subject) {
 """.printf (quoted.str);
         }
 
+        /* A supervised account installs system updates itself: a parent has nothing to decide there, and rolling
+         * back (which stays asking) is the only way to undo one. The same actions 50-oculus-bootc.rules gives
+         * administrators, minus `bootc rollback`; oculusAtDesk() comes from 45-oculus-at-the-desk.rules. */
+        private static string update_rule (string[] users) {
+            var quoted = new StringBuilder ();
+            foreach (unowned var user in users) {
+                if (Regex.match_simple ("^[a-z_][a-z0-9_.-]*$", user)) {
+                    quoted.append_printf ("\"%s\", ", user);
+                }
+            }
+            return """
+// A supervised account may install and restart into system updates
+polkit.addRule(function(action, subject) {
+    var users = [%s];
+    if (users.indexOf(subject.user) < 0 || !oculusAtDesk(subject)) {
+        return;
+    }
+    if (action.id === "org.freedesktop.login1.reboot" ||
+        action.id === "org.freedesktop.login1.reboot-multiple-sessions") {
+        return polkit.Result.YES;
+    }
+    if (action.id !== "org.freedesktop.policykit.exec") {
+        return;
+    }
+    var program = action.lookup("program");
+    var cmd = action.lookup("command_line") || "";
+    if ((program === "/usr/bin/bootc" &&
+         /^\/usr\/bin\/bootc (upgrade|status)( (--check|--quiet|--format[= ]json))*$/.test(cmd)) ||
+        (program === "/usr/libexec/oculus-bootc-upgrade" && cmd === "/usr/libexec/oculus-bootc-upgrade") ||
+        (program === "/usr/libexec/oculus-bootc-status-snapshot" &&
+         /^\/usr\/libexec\/oculus-bootc-status-snapshot( --force-check)?$/.test(cmd))) {
+        return polkit.Result.YES;
+    }
+});
+""".printf (quoted.str);
+        }
+
         public async void apply (bool managed, string[] supervised) {
-            var rules = RULES_TEXT + no_keep_rule (supervised);
+            var rules = RULES_TEXT + no_keep_rule (supervised) + update_rule (supervised);
             try {
                 if (managed) {
                     DirUtils.create_with_parents (Path.get_dirname (MARKER), 0755);

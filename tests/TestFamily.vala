@@ -191,6 +191,18 @@ void test_requests () {
     assert_null (store.take_grant (1001, key, 10));
 }
 
+// The warning about an app that can get round the website filter travels with the request, and old messages have none
+void test_request_warning () {
+    var request = new Request () { kind = "install", message = "Firefox", warning = "web" };
+    var builder = new Json.Builder ();
+    request.write (builder);
+    var copy = Request.read (builder.get_root ().get_object ());
+    assert_cmpstr (copy.warning, CompareOperator.EQ, "web");
+    var old = new Json.Object ();
+    old.set_string_member ("kind", "install");
+    assert_cmpstr (Request.read (old).warning, CompareOperator.EQ, "");
+}
+
 void test_week () {
     try {
         var directory = DirUtils.make_tmp ("family-week-XXXXXX");
@@ -323,6 +335,7 @@ int main (string[] args) {
     Test.add_func ("/family/revision", test_revision);
     Test.add_func ("/family/mail", test_mail);
     Test.add_func ("/family/requests", test_requests);
+    Test.add_func ("/family/request-warning", test_request_warning);
     Test.add_func ("/family/week", test_week);
     Test.add_func ("/family/activity", test_activity);
     return Test.run ();

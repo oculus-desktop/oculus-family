@@ -464,6 +464,14 @@ namespace Family {
             return request.get_boolean_member ("incoming");
         }
 
+        /* What a parent should know before approving an app that can get round the website filter, else "" */
+        private static string warning_of (Json.Object request) {
+            if (str (request, "kind") == "install" && str (request, "warning") == "web") {
+                return _("Website blocking works in this app, but it can be bypassed from the command line or by typing a website's number address. Approving it means the filter is no longer a guarantee.");
+            }
+            return "";
+        }
+
         /* A few words on what is asked for */
         private static string what (Json.Object request) {
             switch (str (request, "kind")) {
@@ -490,7 +498,9 @@ namespace Family {
                     // Also what arrived while signed out and is still waiting
                     announced[id] = state;
                     var notification = new Notification (_("%s asks for permission").printf (str (request, "person")));
-                    notification.set_body (_("On %s: %s").printf (str (request, "device"), what (request)));
+                    var warning = warning_of (request);
+                    notification.set_body (_("On %s: %s").printf (str (request, "device"), what (request))
+                                           + (warning != "" ? "\n" + _("Can get round website limits") : ""));
                     notification.set_icon (new ThemedIcon ("com.oculusdesktop.settings.screentime-limits"));
                     notification.set_default_action_and_target_value ("app.review", new Variant.string (id));
                     notification.set_priority (NotificationPriority.HIGH);
@@ -600,6 +610,18 @@ namespace Family {
             var detail = str (request, "kind") == "time" ? "" : str (request, "detail");
             if (str (request, "kind") == "install") {
                 detail = _("%s from %s").printf (detail, str (request, "action"));
+                var warning = warning_of (request);
+                if (warning != "") {
+                    var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+                    box.add_css_class (Granite.CssClass.CARD);
+                    box.margin_bottom = 6;
+                    var icon = new Gtk.Image.from_icon_name ("dialog-warning") { valign = Gtk.Align.START, icon_size = Gtk.IconSize.LARGE, margin_top = 12, margin_start = 12 };
+                    var text = new Gtk.Label (warning) { wrap = true, max_width_chars = 46, xalign = 0, margin_top = 12, margin_bottom = 12, margin_end = 12 };
+                    text.add_css_class (Granite.CssClass.ERROR);
+                    box.append (icon);
+                    box.append (text);
+                    dialog.custom_bin.append (box);
+                }
                 dialog.custom_bin.append (new Gtk.Label (rating (request)) {
                     wrap = true,
                     max_width_chars = 50,

@@ -22,6 +22,8 @@ namespace Family {
         public string age { get; set; default = ""; }
         public string over { get; set; default = ""; }
         public string icon { get; set; default = ""; }
+        /* For an install: "web" if the app can get round the account's website filter */
+        public string warning { get; set; default = ""; }
         /* waiting, approved, declined, done, failed */
         public string state { get; set; default = "waiting"; }
         /* The local user concerned: who asked, or who is to answer */
@@ -31,7 +33,7 @@ namespace Family {
 
         private const string[] STRINGS = {
             "id", "group", "link", "user", "person", "kind", "action", "message", "detail", "state", "age", "over",
-            "icon"
+            "icon", "warning"
         };
 
         public void write (Json.Builder builder) {

@@ -243,6 +243,7 @@ namespace Family {
                     request.age = app.age;
                     request.over = app.over;
                     request.icon = app.icon;
+                    request.warning = app.warning;
                 }
                 if (!requests.add (request)) {
                     throw new Error.REFUSED (_("Too many requests are waiting for an answer."));

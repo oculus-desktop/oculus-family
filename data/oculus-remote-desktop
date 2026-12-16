@@ -4,7 +4,7 @@
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 
 # For this login only: the runtime directory goes with it
-drop_in="$XDG_RUNTIME_DIR/systemd/user/com.oculusdesktop.gala@wayland.service.d"
+drop_in="$XDG_RUNTIME_DIR/systemd/user/com.oculusdesktop.gala.service.d"
 mkdir -p "$drop_in"
 printf '[Service]\nExecStart=\nExecStart=/usr/bin/gala --headless --virtual-monitor 1280x800\n' \
     > "$drop_in/50-headless.conf"

@@ -229,7 +229,8 @@ namespace Family {
         private string ask (int uid, string person, string kind, string action, string message, string detail,
                             CatalogEntry? app = null) throws Error {
             var existing = latest (uid, kind, action, detail);
-            if (existing != null && existing.state == "waiting") {
+            // An app that asks for something else by now is a new question
+            if (existing != null && existing.state == "waiting" && existing.access == (app != null ? app.access : "")) {
                 return existing.group;
             }
             var group = random_id ();
@@ -244,6 +245,13 @@ namespace Family {
                     request.over = app.over;
                     request.icon = app.icon;
                     request.warning = app.warning;
+                    request.access = app.access;
+                }
+                var parts = detail.split ("/");
+                if (kind == "install" && parts.length == 4 && parts[0] == "app"
+                    && FileUtils.test ("/var/lib/flatpak/app/" + parts[1], FileTest.IS_DIR)) {
+                    // "yes" for a newer version with more access, "allow" for someone else's use of what is there
+                    request.upgrade = app != null && app.access.contains ("\"changed\":{") ? "yes" : "allow";
                 }
                 if (!requests.add (request)) {
                     throw new Error.REFUSED (_("Too many requests are waiting for an answer."));
@@ -438,11 +446,40 @@ namespace Family {
                         debug ("No app filter: %s", e.message);
                     }
                     var app = new CatalogEntry (remote, app_ref, filter);
-                    ask (uid, person, "install", remote, columns[1].strip (), app_ref, app);
+                    yield mark_changes (app, app_ref.split ("/")[1], uid);
+                    var name = columns[1].strip ();
+                    var summary = Access.summary (app.access);
+                    ask (uid, person, "install", remote, summary == "" ? name : "%s (%s)".printf (name, summary),
+                         app_ref, app);
                     return;
                 }
             }
             throw new Error.INVALID (_("That app is not available."));
+        }
+
+        /* For an update that was held back, what it adds: taken from the host's copy of the version Flatpak refused,
+         * and only when that is what the catalog describes */
+        private async void mark_changes (CatalogEntry app, string app_id, int uid) {
+            if (Access.digest (app.access) == ""
+                || !FileUtils.test ("/var/lib/flatpak/app/" + app_id, FileTest.IS_DIR)) {
+                return;
+            }
+            try {
+                var bus = yield Bus.get (BusType.SYSTEM);
+                var reply = yield bus.call ("com.oculusdesktop.AppServices", "/com/oculusdesktop/AppServices",
+                                            "com.oculusdesktop.AppServices", "ReviewFor",
+                                            new Variant ("(su)", app_id, (uint) uid), new VariantType ("(s)"),
+                                            DBusCallFlags.NONE, -1);
+                var marked = reply.get_child_value (0).get_string ();
+                if (marked.length > Access.MAX_LENGTH) {
+                    marked = Access.untranslated (marked);
+                }
+                if (marked.length <= Access.MAX_LENGTH && Access.digest (marked) == Access.digest (app.access)) {
+                    app.access = marked;
+                }
+            } catch (GLib.Error e) {
+                debug ("Could not compare %s with what was allowed: %s", app_id, e.message);
+            }
         }
 
         private async void answered (Link link, string id, bool approve) throws GLib.Error {
@@ -527,12 +564,23 @@ namespace Family {
             } else if (request.kind == "install") {
                 commit ();
                 try {
-                    // Getting from an OCI remote takes a session bus, which a system service has none of
-                    var install = new Subprocess.newv (
-                        { "dbus-run-session", "--", "flatpak", "install", "--system", "-y", "--noninteractive",
-                          request.action, request.detail },
-                        SubprocessFlags.STDOUT_SILENCE);
-                    yield install.wait_check_async ();
+                    var allowed = false;
+                    try {
+                        yield install (request);
+                    } catch (GLib.Error e) {
+                        // Flatpak holds back what has not been approved for this computer, and keeps what it asked
+                        // for. Approve exactly what the parent was shown, then install again.
+                        if (Access.digest (request.access) == "") {
+                            throw e;
+                        }
+                        yield approve_access (request);
+                        yield install (request);
+                        allowed = true;
+                    }
+                    // An app already there deploys nothing, so nothing was held back: this account still needs the yes
+                    if (!allowed && Access.digest (request.access) != "") {
+                        yield approve_access (request);
+                    }
                     request.state = "done";
                 } catch (GLib.Error e) {
                     warning ("Could not install %s: %s", request.detail, e.message);
@@ -540,6 +588,26 @@ namespace Family {
                 }
             }
             commit ();
+        }
+
+        /* Also an update that was held back */
+        private async void install (Request request) throws GLib.Error {
+            // Getting from an OCI remote takes a session bus, which a system service has none of
+            var process = new Subprocess.newv (
+                { "dbus-run-session", "--", "flatpak", "install", "--system", "-y", "--noninteractive", "--or-update",
+                  request.action, request.detail },
+                SubprocessFlags.STDOUT_SILENCE);
+            yield process.wait_check_async ();
+        }
+
+        /* Refused by the host if the app no longer asks for what the digest stands for */
+        private async void approve_access (Request request) throws GLib.Error {
+            var bus = yield Bus.get (BusType.SYSTEM);
+            yield bus.call ("com.oculusdesktop.AppServices", "/com/oculusdesktop/AppServices",
+                            "com.oculusdesktop.AppServices", "ApproveFor",
+                            new Variant ("(ssu)", request.detail.split ("/")[1], Access.digest (request.access),
+                                         (uint) request.uid),
+                            null, DBusCallFlags.NONE, -1);
         }
 
         /* ---- The parent's computer ---- */

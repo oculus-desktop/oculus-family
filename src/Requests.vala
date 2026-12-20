@@ -24,6 +24,11 @@ namespace Family {
         public string icon { get; set; default = ""; }
         /* For an install: "web" if the app can get round the account's website filter */
         public string warning { get; set; default = ""; }
+        /* For an install: what the app may do outside its sandbox, as Family.Access reads it; "" for nothing */
+        public string access { get; set; default = ""; }
+        /* For an install of an app that is already there: "yes" for a newer version with more access, "allow" for
+         * someone else's use of it, else "" */
+        public string upgrade { get; set; default = ""; }
         /* waiting, approved, declined, done, failed */
         public string state { get; set; default = "waiting"; }
         /* The local user concerned: who asked, or who is to answer */
@@ -33,7 +38,7 @@ namespace Family {
 
         private const string[] STRINGS = {
             "id", "group", "link", "user", "person", "kind", "action", "message", "detail", "state", "age", "over",
-            "icon", "warning"
+            "icon", "warning", "access", "upgrade"
         };
 
         public void write (Json.Builder builder) {

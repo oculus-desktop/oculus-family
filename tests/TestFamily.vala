@@ -325,6 +325,39 @@ void test_activity () {
     }
 }
 
+void test_access () {
+    var facts = """{"digest":"%s","root-helper":true,"commands":["/usr/bin/true"],"host-mounts":false,
+        "policies":[{"description":"Take snapshots","auth":"yes"}],
+        "services":[{"name":"m","system":false,"home":"none","network":true,"activation":["dbus","timer"],
+        "listen":[]}]}""".printf (string.nfill (64, 'a'));
+    assert (Family.Access.digest (facts) == string.nfill (64, 'a'));
+    assert (Family.Access.summary (facts) == "runs as administrator");
+    var lines = Family.Access.lines (facts);
+    assert (lines.length == 4);
+    assert (lines[0].contains ("as administrator"));
+    assert (lines[3].contains ("uses the network"));
+
+    // In the reader's language where the app has it
+    var translated = facts.replace ("\"auth\":\"yes\"",
+                                    "\"auth\":\"yes\",\"translations\":{\"de\":\"Sichern\"}");
+    Environment.set_variable ("LANGUAGE", "de", true);
+    assert (Family.Access.lines (translated)[2] == "Sichern");
+    assert (Family.Access.lines (Family.Access.untranslated (translated))[2] == "Take snapshots");
+    Environment.set_variable ("LANGUAGE", "en", true);
+    assert (Family.Access.lines (translated)[2] == "Take snapshots");
+
+    // What cannot be listed is said, never dropped
+    assert (Family.Access.lines (Family.Access.UNLISTED).length == 1);
+    assert (Family.Access.digest (Family.Access.UNLISTED) == "");
+    assert (Family.Access.lines ("").length == 0);
+    assert (Family.Access.summary ("") == "");
+
+    var request = new Family.Request () { id = "a", access = facts };
+    var builder = new Json.Builder ();
+    request.write (builder);
+    assert (Family.Request.read (builder.get_root ().get_object ()).access == facts);
+}
+
 int main (string[] args) {
     Test.init (ref args);
     Sodium.init ();
@@ -338,5 +371,6 @@ int main (string[] args) {
     Test.add_func ("/family/request-warning", test_request_warning);
     Test.add_func ("/family/week", test_week);
     Test.add_func ("/family/activity", test_activity);
+    Test.add_func ("/family/access", test_access);
     return Test.run ();
 }

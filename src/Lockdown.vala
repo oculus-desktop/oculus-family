@@ -46,7 +46,9 @@ polkit.addRule(function(action, subject) {
         "org.freedesktop.systemd1.reload-daemon", "org.freedesktop.NetworkManager.settings.modify.system",
         "org.freedesktop.accounts.user-administration", "org.freedesktop.Flatpak.app-install",
         "org.freedesktop.Flatpak.runtime-install",
-        "org.freedesktop.Flatpak.configure-remote"
+        "org.freedesktop.Flatpak.configure-remote",
+        // Letting an app run services on the computer: an app's own part is otherwise the account's to allow
+        "com.oculusdesktop.appservices.approve-personal"
     ];
     if (users.indexOf(subject.user) >= 0 && kept.indexOf(action.id) >= 0) {
         return polkit.Result.AUTH_ADMIN;

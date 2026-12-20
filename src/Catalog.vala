@@ -11,6 +11,8 @@ namespace Family {
         /* "web" for an app that can get round the account's website filter (a browser with its own DNS settings), else "".
          * Set by the Oculus remote in the app's AppStream data. */
         public string warning = "";
+        /* What the app may do outside its sandbox (Family.Access), "" for nothing */
+        public string access = "";
 
         /* `remote` and `app_ref` are already known to be plain names. Anything not found is left empty. */
         public CatalogEntry (string remote, string app_ref, Mct.AppFilter? filter) {
@@ -38,6 +40,13 @@ namespace Family {
                     }
                     rate (component, filter);
                     warning = component.get_custom_value ("com.oculusdesktop.bypasses-parental-controls") ?? "";
+                    access = component.get_custom_value (Access.APPSTREAM_KEY) ?? "";
+                    if (access.length > Access.MAX_LENGTH) {
+                        access = Access.untranslated (access);
+                    }
+                    if (access.length > Access.MAX_LENGTH) {
+                        access = Access.UNLISTED;
+                    }
                     foreach (var name in new string[] { component.get_id (), parts[1] }) {
                         read_icon (Path.build_filename (directory, "icons", "64x64", name + ".png"));
                     }

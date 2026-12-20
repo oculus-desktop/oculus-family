@@ -1,6 +1,6 @@
 # What the tests exercise without a daemon
 core_files = files('Protocol.vala', 'Store.vala', 'Sites.vala', 'Revision.vala', 'Mail.vala', 'Requests.vala', 'Week.vala',
-    'ActivityLog.vala')
+    'ActivityLog.vala', 'Access.vala')
 
 # Holds requests for devices that are away. On Oculus the service does that itself: this is for the container, and
 # only installed there
@@ -47,7 +47,7 @@ if not get_option('relay_only')
 
     executable(
         'oculus-family-agent',
-        'Agent.vala', 'Viewer.vala', 'Ports.vala',
+        'Agent.vala', 'Access.vala', 'Viewer.vala', 'Ports.vala',
         dependencies: [
             dependency('gio-2.0'),
             dependency('gio-unix-2.0'),

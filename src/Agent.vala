@@ -478,6 +478,12 @@ namespace Family {
                 case "website":
                     return _("Visit %s").printf (str (request, "detail"));
                 case "install":
+                    if (str (request, "upgrade") == "yes") {
+                        return _("Update %s").printf (str (request, "message"));
+                    }
+                    if (str (request, "upgrade") == "allow") {
+                        return _("Allow %s").printf (str (request, "message"));
+                    }
                     return _("Install %s").printf (str (request, "message"));
                 case "app":
                     return _("Use %s").printf (str (request, "message"));
@@ -538,6 +544,10 @@ namespace Family {
                         withdraw_notification ("screen-time");
                     } else if (str (request, "kind") == "app") {
                         title = _("You can now use %s").printf (str (request, "message"));
+                    } else if (str (request, "kind") == "install" && str (request, "upgrade") == "allow") {
+                        title = _("%s is allowed").printf (str (request, "message"));
+                    } else if (str (request, "kind") == "install" && str (request, "upgrade") == "yes") {
+                        title = _("%s is updated").printf (str (request, "message"));
                     } else if (str (request, "kind") == "install") {
                         title = _("%s is installed").printf (str (request, "message"));
                     } else {
@@ -621,6 +631,11 @@ namespace Family {
                     box.append (icon);
                     box.append (text);
                     dialog.custom_bin.append (box);
+                }
+                // What the app may do outside its sandbox, before anything else
+                foreach (unowned var line in Family.Access.lines (str (request, "access"))) {
+                    var row = new Gtk.Label ("• " + line) { wrap = true, max_width_chars = 50, xalign = 0 };
+                    dialog.custom_bin.append (row);
                 }
                 dialog.custom_bin.append (new Gtk.Label (rating (request)) {
                     wrap = true,

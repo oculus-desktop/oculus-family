@@ -347,6 +347,23 @@ void test_access_host_steps () {
     assert (lines[2] == "Makes folders you choose available to the app");
 }
 
+void test_access_hardware () {
+    var lines = Family.Access.lines ("""{"digest":"x",
+        "devices":[{"name":"l","description":"Control the lights","translations":{"de":"Licht"},
+        "hid":["1209:0001","1209:0002"],"usb":[],"buses":["smbus"],"changed":"new"}],
+        "services":[{"name":"m","system":true,"home":"none","network":false,"activation":["persistent"],"listen":[],
+        "session-audio":true,"paths":["/etc/x:ro","/var/lib/y:rw"],"capabilities":["CAP_NET_ADMIN"]}]}""");
+    assert (lines.length == 2);
+    assert (lines[0].has_prefix ("New: Uses hardware directly (Control the lights): 2 models"));
+    assert (lines[0].contains ("system management bus"));
+    assert (lines[1].contains ("microphone"));
+    assert (lines[1].contains ("can read files in /etc/x · can change files in /var/lib/y"));
+    assert (lines[1].contains ("CAP_NET_ADMIN"));
+
+    var long_facts = """{"devices":[{"description":"a","translations":{"de":"b"}}]}""";
+    assert (!Family.Access.untranslated (long_facts).contains ("translations"));
+}
+
 void test_access () {
     var facts = """{"digest":"%s","root-helper":true,"commands":["/usr/bin/true"],"host-mounts":false,
         "policies":[{"description":"Take snapshots","auth":"yes"}],
@@ -395,6 +412,7 @@ int main (string[] args) {
     Test.add_func ("/family/week", test_week);
     Test.add_func ("/family/activity", test_activity);
     Test.add_func ("/family/access-host-steps", test_access_host_steps);
+    Test.add_func ("/family/access-hardware", test_access_hardware);
     Test.add_func ("/family/access", test_access);
     return Test.run ();
 }

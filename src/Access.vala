@@ -69,11 +69,15 @@ namespace Family.Access {
     /* Without the translations, for facts too long to send with them */
     public static string untranslated (string facts) {
         var object = parse (facts);
-        if (object == null || !object.has_member ("policies")) {
+        if (object == null) {
             return facts;
         }
-        foreach (unowned var node in object.get_array_member ("policies").get_elements ()) {
-            node.get_object ().remove_member ("translations");
+        foreach (unowned var member in new string[] { "policies", "devices" }) {
+            if (object.has_member (member)) {
+                foreach (unowned var node in object.get_array_member (member).get_elements ()) {
+                    node.get_object ().remove_member ("translations");
+                }
+            }
         }
         var root = new Json.Node.alloc ().init_object (object);
         return Json.to_string (root, false);
@@ -123,6 +127,11 @@ namespace Family.Access {
         if (flag (object, "shares-folders")) {
             result += marked (changes, _("Makes folders you choose available to the app"), "shares-folders");
         }
+        if (object.has_member ("devices")) {
+            foreach (unowned var node in object.get_array_member ("devices").get_elements ()) {
+                result += marked (node.get_object (), hardware (node.get_object ()));
+            }
+        }
         if (object.has_member ("policies")) {
             foreach (unowned var node in object.get_array_member ("policies").get_elements ()) {
                 result += marked (node.get_object (), description (node.get_object ()));
@@ -134,6 +143,27 @@ namespace Family.Access {
             }
         }
         return result;
+    }
+
+    /* Which hardware, in our words: the app's own description only says what for */
+    private static string hardware (Json.Object object) {
+        string[] parts = {};
+        var hid = strings (object, "hid").length;
+        if (hid > 0) {
+            parts += ngettext ("%d model of keyboard, mouse or similar device, so it can read what is typed or clicked on it",
+                               "%d models of keyboards, mice or similar devices, so it can read what is typed or clicked on them",
+                               hid).printf (hid);
+        }
+        var usb = strings (object, "usb").length;
+        if (usb > 0) {
+            parts += ngettext ("%d model of USB device", "%d models of USB devices", usb).printf (usb);
+        }
+        foreach (unowned var bus in strings (object, "buses")) {
+            parts += bus == "smbus"
+                ? _("the system management bus, which reaches parts of the mainboard and memory")
+                : _("everything on the %s bus").printf (bus);
+        }
+        return _("Uses hardware directly (%s): %s").printf (description (object), string.joinv (" · ", parts));
     }
 
     private static string service (Json.Object object) {
@@ -167,6 +197,18 @@ namespace Family.Access {
         var home = object.has_member ("home") ? object.get_string_member ("home") : "none";
         if (home != "none") {
             parts += home == "read-only" ? _("can read the child's files") : _("can read and change the child's files");
+        }
+        if (flag (object, "session-audio")) {
+            parts += _("can play sound and listen to the microphone");
+        }
+        foreach (unowned var entry in strings (object, "paths")) {
+            var path = entry.substring (0, entry.length - 3);
+            parts += entry.has_suffix (":rw") ? _("can change files in %s").printf (path)
+                : _("can read files in %s").printf (path);
+        }
+        var capabilities = strings (object, "capabilities");
+        if (capabilities.length > 0) {
+            parts += _("has administrator powers: %s").printf (string.joinv (", ", capabilities));
         }
         if (flag (object, "open-schedule")) {
             parts += _("its schedule can be changed without an administrator");

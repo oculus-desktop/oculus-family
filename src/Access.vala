@@ -104,8 +104,20 @@ namespace Family.Access {
         var changes = object.has_member ("changed") ? object.get_object_member ("changed") : null;
         string[] result = {};
         if (flag (object, "root-helper")) {
-            result += marked (changes, _("Runs its own program as administrator: it can change anything on the computer"),
-                              "root-helper");
+            var held = powers (object, "action-capabilities");
+            result += marked (changes, held.length == 0 ? _("Runs its own program with more access than an app has")
+                : _("Runs its own program, which can: %s").printf (string.joinv (", ", held)), "root-helper");
+        }
+        foreach (unowned var path in strings (object, "writable")) {
+            result += marked (changes, _("Can change files in %s").printf (folder (path)), "writable");
+        }
+        foreach (unowned var path in strings (object, "readable")) {
+            result += marked (changes, _("Can read files in %s").printf (folder (path)), "readable");
+        }
+        var as_child = strings (object, "caller-actions");
+        if (as_child.length > 0) {
+            result += _("Runs programs as the child, outside the app's sandbox:\n%s")
+                .printf (string.joinv ("\n", as_child));
         }
         var commands = strings (object, "commands");
         if (commands.length > 0) {
@@ -134,7 +146,7 @@ namespace Family.Access {
         }
         if (object.has_member ("policies")) {
             foreach (unowned var node in object.get_array_member ("policies").get_elements ()) {
-                result += marked (node.get_object (), description (node.get_object ()));
+                result += marked (node.get_object (), policy (node.get_object ()));
             }
         }
         if (object.has_member ("services")) {
@@ -143,6 +155,63 @@ namespace Family.Access {
             }
         }
         return result;
+    }
+
+    private static string folder (string path) {
+        switch (path) {
+            case "{store}":
+                return _("its own stored files");
+            case "{caller.home}":
+                return _("the child's home folder");
+            default:
+                return path;
+        }
+    }
+
+    /* What a capability lets whoever holds it do, in our words */
+    private static string power (string capability) {
+        switch (capability) {
+            case "CAP_SYS_ADMIN":
+                return _("do anything an administrator can");
+            case "CAP_SETUID":
+            case "CAP_SETGID":
+                return _("act as any account, including the administrator");
+            case "CAP_DAC_OVERRIDE":
+                return _("change files in its folders, whoever they belong to");
+            case "CAP_DAC_READ_SEARCH":
+                return _("read files in its folders, whoever they belong to");
+            case "CAP_CHOWN":
+                return _("change who owns files in its folders");
+            case "CAP_FOWNER":
+                return _("change the permissions of files in its folders");
+            case "CAP_NET_ADMIN":
+                return _("change how the computer connects to networks");
+            case "CAP_NET_BIND_SERVICE":
+                return _("offer services on the network");
+            default:
+                return capability;
+        }
+    }
+
+    private static string[] powers (Json.Object object, string member) {
+        string[] result = {};
+        foreach (unowned var cap in strings (object, member)) {
+            result += "%s (%s)".printf (power (cap), cap);
+        }
+        return result;
+    }
+
+    /* The app's own name and words for the access, then ours */
+    private static string policy (Json.Object object) {
+        var name = object.has_member ("name") ? object.get_string_member ("name") : "";
+        string[] parts = { name != "" ? "%s: %s".printf (name, description (object)) : description (object) };
+        foreach (unowned var line in powers (object, "capabilities")) {
+            parts += line;
+        }
+        if (flag (object, "persist")) {
+            parts += _("asks for a password once, and keeps this until it is removed");
+        }
+        return string.joinv (" · ", parts);
     }
 
     /* Which hardware, in our words: the app's own description only says what for */
@@ -206,9 +275,21 @@ namespace Family.Access {
             parts += entry.has_suffix (":rw") ? _("can change files in %s").printf (path)
                 : _("can read files in %s").printf (path);
         }
-        var capabilities = strings (object, "capabilities");
+        var capabilities = powers (object, "capabilities");
         if (capabilities.length > 0) {
-            parts += _("has administrator powers: %s").printf (string.joinv (", ", capabilities));
+            parts += _("can: %s").printf (string.joinv (", ", capabilities));
+        }
+        foreach (unowned var name in strings (object, "talk")) {
+            parts += _("controls %s in the child's session").printf (name);
+        }
+        foreach (unowned var name in strings (object, "system-talk")) {
+            parts += _("controls the system service %s").printf (name);
+        }
+        if (object.has_member ("uses") && object.get_string_member ("uses") != "") {
+            parts += _("shares files and sockets with the %s service").printf (object.get_string_member ("uses"));
+        }
+        if (strings (object, "devices").length > 0) {
+            parts += _("uses hardware directly");
         }
         if (flag (object, "open-schedule")) {
             parts += _("its schedule can be changed without an administrator");

@@ -373,7 +373,7 @@ void test_access () {
     assert (Family.Access.summary (facts) == "runs as administrator");
     var lines = Family.Access.lines (facts);
     assert (lines.length == 4);
-    assert (lines[0].contains ("as administrator"));
+    assert (lines[0] == "Runs its own program with more access than an app has");
     assert (lines[3].contains ("uses the network"));
 
     // In the reader's language where the app has it

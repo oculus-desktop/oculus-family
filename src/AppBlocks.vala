@@ -75,6 +75,26 @@ namespace Family {
             guard_set (uids, paths, paths.length);
         }
 
+        /* A parent agreed to an Android app: the Android service lets that one be installed */
+        public async void approve_android (uid_t uid, string package) throws GLib.Error {
+            var current = (yield manager.get_app_filter_async (uid, Mct.ManagerGetValueFlags.NONE, null))
+                .serialize ();
+            var list = current.lookup_value ("AppFilter", new VariantType ("(bas)"));
+            if (list != null && list.get_child_value (0).get_boolean ()) {
+                throw new GLib.IOError.NOT_SUPPORTED ("The account has an allow list");
+            }
+            string[] entries = yield blocked (uid);
+            var approval = AndroidApps.APPROVED + package;
+            if (!(approval in entries)) {
+                entries += approval;
+            }
+            var values = new VariantDict (current);
+            values.insert_value ("AppFilter",
+                                 new Variant.tuple ({ new Variant.boolean (false), new Variant.strv (entries) }));
+            yield manager.set_app_filter_async (
+                uid, Mct.AppFilter.deserialize (values.end (), uid), Mct.ManagerSetValueFlags.NONE, null);
+        }
+
         public async void unblock (uid_t uid, string key) throws GLib.Error {
             var current = (yield manager.get_app_filter_async (uid, Mct.ManagerGetValueFlags.NONE, null))
                 .serialize ();

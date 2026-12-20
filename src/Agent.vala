@@ -341,6 +341,11 @@ namespace Family {
         private static string app_name (string key) {
             // Not in one expression with a condition: Vala would free the parts before the name is used
             var id = "";
+            if (key.has_prefix ("android/")) {
+                var package = key.substring ("android/".length);
+                var android = new DesktopAppInfo ("waydroid." + package + ".desktop");
+                return android != null ? android.get_display_name () : package;
+            }
             if (key.has_prefix ("app/")) {
                 var parts = key.split ("/");
                 id = parts.length > 1 ? parts[1] : "";
@@ -544,6 +549,8 @@ namespace Family {
                         withdraw_notification ("screen-time");
                     } else if (str (request, "kind") == "app") {
                         title = _("You can now use %s").printf (str (request, "message"));
+                    } else if (str (request, "kind") == "install" && str (request, "action") == "android") {
+                        title = _("You can now install %s").printf (str (request, "message"));
                     } else if (str (request, "kind") == "install" && str (request, "upgrade") == "allow") {
                         title = _("%s is allowed").printf (str (request, "message"));
                     } else if (str (request, "kind") == "install" && str (request, "upgrade") == "yes") {
@@ -618,7 +625,9 @@ namespace Family {
             dialog.custom_bin.orientation = Gtk.Orientation.VERTICAL;
             dialog.custom_bin.spacing = 6;
             var detail = str (request, "kind") == "time" ? "" : str (request, "detail");
-            if (str (request, "kind") == "install") {
+            if (str (request, "kind") == "install" && str (request, "action") == "android") {
+                detail = _("Android app %s").printf (detail.substring ("android/".length));
+            } else if (str (request, "kind") == "install") {
                 detail = _("%s from %s").printf (detail, str (request, "action"));
                 var warning = warning_of (request);
                 if (warning != "") {

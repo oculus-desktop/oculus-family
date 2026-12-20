@@ -112,6 +112,17 @@ namespace Family.Access {
         if (flag (object, "host-mounts")) {
             result += marked (changes, _("Can attach folders and disks that other apps see"), "host-mounts");
         }
+        var units = object.has_member ("units") ? strings (object, "units") : new string[0];
+        if (units.length > 0) {
+            result += marked (changes, _("Turns system services on and off: %s").printf (string.joinv (", ", units)),
+                              "units");
+        }
+        if (object.has_member ("extensions") && strings (object, "extensions").length > 0) {
+            result += marked (changes, _("Downloads optional parts of the app"), "extensions");
+        }
+        if (flag (object, "shares-folders")) {
+            result += marked (changes, _("Makes folders you choose available to the app"), "shares-folders");
+        }
         if (object.has_member ("policies")) {
             foreach (unowned var node in object.get_array_member ("policies").get_elements ()) {
                 result += marked (node.get_object (), description (node.get_object ()));

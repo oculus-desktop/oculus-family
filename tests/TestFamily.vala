@@ -203,6 +203,20 @@ void test_request_warning () {
     assert_cmpstr (Request.read (old).warning, CompareOperator.EQ, "");
 }
 
+void test_android_apps () {
+    assert_true (AndroidApps.valid ("org.mozilla.firefox"));
+    foreach (unowned var bad in new string[] { "", "firefox", "a.b c", "../a.b", "a.b\n" }) {
+        assert_false (AndroidApps.valid (bad));
+    }
+    var apps = AndroidApps.parse (
+        "[{\"package\":\"a.b\",\"name\":\"One\\nTwo\\u202e\"},{\"package\":\"bad\"},{\"package\":\"c.d\"},3]");
+    assert_cmpint (apps.length, CompareOperator.EQ, 2);
+    assert_cmpstr (apps[0].name, CompareOperator.EQ, "OneTwo");
+    assert_cmpstr (apps[1].name, CompareOperator.EQ, "c.d");
+    assert_cmpint (AndroidApps.parse ("{}").length, CompareOperator.EQ, 0);
+    assert_cmpint (AndroidApps.parse ("nonsense").length, CompareOperator.EQ, 0);
+}
+
 void test_week () {
     try {
         var directory = DirUtils.make_tmp ("family-week-XXXXXX");
@@ -325,6 +339,14 @@ void test_activity () {
     }
 }
 
+void test_access_host_steps () {
+    var lines = Family.Access.lines ("""{"digest":"x","units":["x.service"],"extensions":["a.b.c"],
+        "shares-folders":true,"changed":{"units":"changed"}}""");
+    assert (lines.length == 3);
+    assert (lines[0] == "Changed: Turns system services on and off: x.service");
+    assert (lines[2] == "Makes folders you choose available to the app");
+}
+
 void test_access () {
     var facts = """{"digest":"%s","root-helper":true,"commands":["/usr/bin/true"],"host-mounts":false,
         "policies":[{"description":"Take snapshots","auth":"yes"}],
@@ -369,8 +391,10 @@ int main (string[] args) {
     Test.add_func ("/family/mail", test_mail);
     Test.add_func ("/family/requests", test_requests);
     Test.add_func ("/family/request-warning", test_request_warning);
+    Test.add_func ("/family/android-apps", test_android_apps);
     Test.add_func ("/family/week", test_week);
     Test.add_func ("/family/activity", test_activity);
+    Test.add_func ("/family/access-host-steps", test_access_host_steps);
     Test.add_func ("/family/access", test_access);
     return Test.run ();
 }

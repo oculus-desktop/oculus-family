@@ -48,7 +48,19 @@ namespace Family {
                 if (fields.length >= 2) {
                     var id = fields[0].split ("/")[0];
                     append (builder, id + ".desktop", fields[1], fields.length > 2 ? fields[2] : "", id,
-                            "app/" + fields[0], "", yield users_icon (user, home, id));
+                            "app/" + fields[0], "",
+                            yield users_icon (user, home, ".local/share/flatpak/exports/share/icons/hicolor", id));
+                }
+            }
+
+            unowned var entry = Posix.getpwnam (user);
+            if (entry != null) {
+                var android = AndroidApps.of ((uint) entry.pw_uid);
+                for (var i = 0; i < android.length; i++) {
+                    var app = android[i];
+                    append (builder, "waydroid." + app.package + ".desktop", app.name, _("Android app"), "",
+                            AndroidApps.PREFIX + app.package, "",
+                            yield android_icon (user, home, app.package));
                 }
             }
             builder.end_array ();
@@ -151,24 +163,37 @@ namespace Family {
             return "";
         }
 
-        /* The icon of an account's own Flatpak, read as that account. PNG only: the account controls the file. */
-        private static async string users_icon (string user, string home, string id) {
+        /* The icon of an account's own Flatpak */
+        private static async string users_icon (string user, string home, string directory, string id) {
             foreach (unowned var size in new string[] { "64x64", "128x128" }) {
-                var path = Path.build_filename (home, ".local/share/flatpak/exports/share/icons/hicolor", size, "apps",
-                                                id + ".png");
-                try {
-                    var process = new Subprocess.newv (
-                        { "runuser", "-u", user, "--", "head", "-c", (MAX_IMAGE + 1).to_string (), path },
-                        SubprocessFlags.STDOUT_PIPE | SubprocessFlags.STDERR_SILENCE);
-                    Bytes? output;
-                    yield process.communicate_async (null, null, out output, null);
-                    if (process.get_successful () && output != null && output.get_size () <= MAX_IMAGE
-                        && output.get_size () > 8 && Memory.cmp (output.get_data (), "\x89PNG", 4) == 0) {
-                        return Base64.encode (output.get_data ());
-                    }
-                } catch (GLib.Error e) {
-                    debug ("No icon for %s: %s", id, e.message);
+                var data = yield users_png (user, Path.build_filename (home, directory, size, "apps", id + ".png"));
+                if (data != "") {
+                    return data;
                 }
+            }
+            return "";
+        }
+
+        /* Waydroid leaves each app's icon in the account's Android folder */
+        private static async string android_icon (string user, string home, string package) {
+            return yield users_png (user, Path.build_filename (home, ".local/share/waydroid/data/icons",
+                                                               package + ".png"));
+        }
+
+        /* A picture from the account's own folder, read as that account. PNG only: the account controls the file. */
+        private static async string users_png (string user, string path) {
+            try {
+                var process = new Subprocess.newv (
+                    { "runuser", "-u", user, "--", "head", "-c", (MAX_IMAGE + 1).to_string (), path },
+                    SubprocessFlags.STDOUT_PIPE | SubprocessFlags.STDERR_SILENCE);
+                Bytes? output;
+                yield process.communicate_async (null, null, out output, null);
+                if (process.get_successful () && output != null && output.get_size () <= MAX_IMAGE
+                    && output.get_size () > 8 && Memory.cmp (output.get_data (), "\x89PNG", 4) == 0) {
+                    return Base64.encode (output.get_data ());
+                }
+            } catch (GLib.Error e) {
+                debug ("No icon at %s: %s", path, e.message);
             }
             return "";
         }

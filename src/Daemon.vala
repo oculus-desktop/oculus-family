@@ -854,6 +854,12 @@ namespace Family {
             yield asking.ask_install (uid, full_name (user_name (uid)), app_ref, remote);
         }
 
+        /* Asks a parent to allow installing an Android app */
+        public async void ask_android_install (string package, string name, BusName sender) throws GLib.Error {
+            var uid = yield caller_uid (sender);
+            yield asking.ask_android_install (uid, full_name (user_name (uid)), package, name);
+        }
+
         public async string get_requests (BusName sender) throws GLib.Error {
             return asking.list (yield caller_uid (sender));
         }

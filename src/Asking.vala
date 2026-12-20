@@ -423,6 +423,17 @@ namespace Family {
             ask (uid, person, "app", "", name, key);
         }
 
+        /* The name is the asker's own word, so the package, which is what gets allowed, is always shown with it */
+        public async void ask_android_install (int uid, string person, string package, string name)
+            throws GLib.Error {
+            if (parents_of (uid).size == 0 || !AndroidApps.valid (package)) {
+                throw new Error.INVALID (_("There is nothing to ask for."));
+            }
+            var clean = AndroidApps.clean_name (name);
+            var shown = clean == "" || clean == package ? package : "%s (%s)".printf (clean, package);
+            ask (uid, person, "install", "android", shown, AndroidApps.PREFIX + package);
+        }
+
         public async void ask_install (int uid, string person, string app_ref, string remote) throws GLib.Error {
             if (parents_of (uid).size == 0
                 || !Regex.match_simple ("^app/[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_]+/[A-Za-z0-9_][A-Za-z0-9._-]*$", app_ref)
@@ -556,6 +567,15 @@ namespace Family {
             } else if (request.kind == "website") {
                 try {
                     yield web_filters.allow ((uid_t) request.uid, request.detail);
+                    request.state = "done";
+                } catch (GLib.Error e) {
+                    warning ("Could not allow %s: %s", request.detail, e.message);
+                    request.state = "failed";
+                }
+            } else if (request.kind == "install" && request.action == "android") {
+                try {
+                    yield app_blocks.approve_android ((uid_t) request.uid,
+                                                      request.detail.substring (AndroidApps.PREFIX.length));
                     request.state = "done";
                 } catch (GLib.Error e) {
                     warning ("Could not allow %s: %s", request.detail, e.message);

@@ -347,6 +347,15 @@ void test_access_host_steps () {
     assert (lines[2] == "Makes folders you choose available to the app");
 }
 
+void test_access_system_software () {
+    var lines = Family.Access.lines ("""{"digest":"x","readable":["{app.extra}"],"sysexts":["example_tool"],
+        "owned-folders":["/var/lib/example-tool"],"changed":{"sysexts":"changed","owned-folders":"new"}}""");
+    assert (lines.length == 3);
+    assert (lines[0] == "Can read files in the parts of the app it downloaded");
+    assert (lines[1] == "Changed: Adds software to the computer for everyone who uses it: example_tool");
+    assert (lines[2] == "New: Keeps its own files on the computer, for all users: /var/lib/example-tool");
+}
+
 void test_access_hardware () {
     var lines = Family.Access.lines ("""{"digest":"x",
         "devices":[{"name":"l","description":"Control the lights","translations":{"de":"Licht"},
@@ -412,6 +421,7 @@ int main (string[] args) {
     Test.add_func ("/family/week", test_week);
     Test.add_func ("/family/activity", test_activity);
     Test.add_func ("/family/access-host-steps", test_access_host_steps);
+    Test.add_func ("/family/access-system-software", test_access_system_software);
     Test.add_func ("/family/access-hardware", test_access_hardware);
     Test.add_func ("/family/access", test_access);
     return Test.run ();

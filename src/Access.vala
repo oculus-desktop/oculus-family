@@ -136,6 +136,16 @@ namespace Family.Access {
         if (object.has_member ("extensions") && strings (object, "extensions").length > 0) {
             result += marked (changes, _("Downloads optional parts of the app"), "extensions");
         }
+        var sysexts = object.has_member ("sysexts") ? strings (object, "sysexts") : new string[0];
+        if (sysexts.length > 0) {
+            result += marked (changes, _("Adds software to the computer for everyone who uses it: %s")
+                .printf (string.joinv (", ", sysexts)), "sysexts");
+        }
+        var owned = object.has_member ("owned-folders") ? strings (object, "owned-folders") : new string[0];
+        if (owned.length > 0) {
+            result += marked (changes, _("Keeps its own files on the computer, for all users: %s")
+                .printf (string.joinv (", ", owned)), "owned-folders");
+        }
         if (flag (object, "shares-folders")) {
             result += marked (changes, _("Makes folders you choose available to the app"), "shares-folders");
         }
@@ -163,6 +173,8 @@ namespace Family.Access {
                 return _("its own stored files");
             case "{caller.home}":
                 return _("the child's home folder");
+            case "{app.extra}":
+                return _("the parts of the app it downloaded");
             default:
                 return path;
         }

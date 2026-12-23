@@ -19,6 +19,7 @@ namespace Family {
         /* Which password prompts each request group would answer */
         private HashTable<string, string> prompts = new HashTable<string, string> (str_hash, str_equal);
         private string my_device = "";
+        private AiPolicy ai_policy = new AiPolicy ();
 
         public Mailbox mailbox { get; private set; }
         public bool relaying { get; private set; }
@@ -418,6 +419,20 @@ namespace Family {
             ask (uid, person, "time", "", "", "%d|%s".printf (minutes, day));
         }
 
+        /* A parent is asked to allow one AI feature (see AiPolicy.FEATURES) for this account */
+        public async void ask_ai (int uid, string person, string feature) throws GLib.Error {
+            if (parents_of (uid).size == 0 || !(feature in AiPolicy.FEATURES) || ai_policy.allows ((uint) uid, feature)) {
+                throw new LinkError.INVALID (_("There is nothing to ask for."));
+            }
+            ask (uid, person, "ai", feature, "", feature);
+        }
+
+        /* The answer to the latest request for an AI feature: "" if there is none */
+        public string ai_request (int uid, string feature) {
+            var request = latest (uid, "ai", feature, feature);
+            return request != null ? request.state : "";
+        }
+
         public async void ask_app (int uid, string person, string key, string name) throws GLib.Error {
             if (parents_of (uid).size == 0) {
                 throw new LinkError.INVALID (_("There is nothing to ask for."));
@@ -560,6 +575,22 @@ namespace Family {
             } else if (request.kind == "app") {
                 try {
                     yield app_blocks.unblock ((uid_t) request.uid, request.detail);
+                    // Allowing Drift, Atelier, Cabinet or the agent launcher is allowing what they are
+                    var feature = AiPolicy.feature_of (request.detail);
+                    if (feature != "") {
+                        ai_policy.allow ((uint) request.uid, feature);
+                    }
+                    request.state = "done";
+                } catch (GLib.Error e) {
+                    warning ("Could not allow %s: %s", request.detail, e.message);
+                    request.state = "failed";
+                }
+                commit ();
+            } else if (request.kind == "ai") {
+                try {
+                    ai_policy.allow ((uint) request.uid, request.detail);
+                    yield app_blocks.sync_ai ((uid_t) request.uid, ai_policy.read ((uint) request.uid) ?? new string[0],
+                                              true);
                     request.state = "done";
                 } catch (GLib.Error e) {
                     warning ("Could not allow %s: %s", request.detail, e.message);

@@ -4,13 +4,17 @@ namespace Family {
     using OculusLink;
 
     public class Policies : Object {
-        public const string[] KINDS = { "limits", "apps", "web", "week", "activity" };
+        public const string[] KINDS = { "limits", "apps", "web", "week", "activity", "ai" };
 
         private Mct.Manager manager;
         private TimeKeeper time_keeper;
         private ActivityLog activity;
+        private AiPolicy ai;
+        private AppBlocks blocks;
 
-        public Policies (DBusConnection bus, TimeKeeper time_keeper, ActivityLog activity) {
+        public Policies (DBusConnection bus, TimeKeeper time_keeper, ActivityLog activity, AiPolicy? ai = null) {
+            this.ai = ai ?? new AiPolicy ();
+            blocks = new AppBlocks (bus);
             this.time_keeper = time_keeper;
             this.activity = activity;
             manager = new Mct.Manager (bus);
@@ -33,6 +37,12 @@ namespace Family {
                     var builder = new VariantBuilder (VariantType.VARDICT);
                     builder.add ("{sv}", "record", new Variant.boolean (activity.recording ((uint) uid)));
                     return builder.end ();
+                case "ai":
+                    // The AI features a parent has allowed; an account nobody restricted has them all
+                    var allowed = ai.read ((uint) uid) ?? AiPolicy.FEATURES;
+                    var ai_builder = new VariantBuilder (VariantType.VARDICT);
+                    ai_builder.add ("{sv}", "allowed", new Variant.strv (allowed));
+                    return ai_builder.end ();
                 default:
                     throw new LinkError.INVALID ("Unknown policy");
             }
@@ -68,6 +78,15 @@ namespace Family {
                         throw new LinkError.INVALID ("Unknown policy");
                     }
                     activity.set_recording ((uint) uid, record.get_boolean ());
+                    break;
+                case "ai":
+                    var features = value.lookup_value ("allowed", new VariantType ("as"));
+                    if (features == null) {
+                        throw new LinkError.INVALID ("Unknown policy");
+                    }
+                    var allowed = AiPolicy.sanitize (features.dup_strv ());
+                    ai.write ((uint) uid, allowed);
+                    yield blocks.sync_ai (uid, allowed, true);
                     break;
             }
             return yield read (uid, kind);

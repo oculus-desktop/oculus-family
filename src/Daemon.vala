@@ -73,6 +73,7 @@ namespace Family {
                 return Source.CONTINUE;
             });
             asking.start.begin ();
+            sync_ai.begin ();
         }
 
         private async void tick () {
@@ -85,8 +86,40 @@ namespace Family {
             yield update_listener ();
             yield asking.tick ();
             activity.save ();
+            yield sync_ai ();
             // Also after an update has replaced a blocked program's file
             yield app_blocks.apply (regular_users ());
+        }
+
+        /* Every supervised account has an AI lock (nothing allowed until a parent says so); an account nobody
+         * supervises any more has none. */
+        private async void sync_ai () {
+            var policy = new AiPolicy ();
+            var uids = regular_users ();
+            // A homed account may not be listed by getpwent
+            foreach (unowned var name in supervised_users ()) {
+                unowned var entry = Posix.getpwnam (name);
+                if (entry != null && !(entry.pw_uid in uids)) {
+                    uids += entry.pw_uid;
+                }
+            }
+            foreach (var uid in uids) {
+                try {
+                    if (asking.supervises ((int) uid)) {
+                        var allowed = policy.read ((uint) uid);
+                        if (allowed == null) {
+                            allowed = new string[0];
+                            policy.write ((uint) uid, allowed);
+                        }
+                        yield app_blocks.sync_ai (uid, allowed, false);
+                    } else if (policy.read ((uint) uid) != null) {
+                        policy.release ((uint) uid);
+                        yield app_blocks.sync_ai (uid, AiPolicy.FEATURES, true);
+                    }
+                } catch (GLib.Error e) {
+                    warning ("Could not apply the AI lock of %u: %s", (uint) uid, e.message);
+                }
+            }
         }
 
         private string[] supervised_users () {
@@ -1176,6 +1209,18 @@ namespace Family {
         }
 
         /* ---- Blocked apps ---- */
+
+        /* Asks a parent to allow one AI feature: ask, creative, agents or downloads. Also what the model service
+         * calls when a download is refused. */
+        public async void ask_ai (string feature, BusName sender) throws GLib.Error {
+            var uid = yield caller_uid (sender);
+            yield asking.ask_ai ((int) uid, full_name (user_name (uid)), feature);
+        }
+
+        /* "" or the state of the latest request for an AI feature */
+        public async string get_ai_request (string feature, BusName sender) throws GLib.Error {
+            return asking.ai_request ((int) (yield caller_uid (sender)), feature);
+        }
 
         /* Asks a parent to allow the app that `key` (a path or Flatpak ref of the caller's blocked list) names */
         public async void ask_app (string key, BusName sender) throws GLib.Error {

@@ -71,10 +71,10 @@ namespace Family {
                 return Source.CONTINUE;
             });
             asking.start.begin ();
+            sync_ai.begin ();
         }
 
         private async void tick () {
-            sync_ai.begin ();
             if (store.expire_invitations (now ())) {
                 commit ();
             }
@@ -84,15 +84,11 @@ namespace Family {
             yield update_listener ();
             yield asking.tick ();
             activity.save ();
+            yield sync_ai ();
             // Also after an update has replaced a blocked program's file
             yield app_blocks.apply (regular_users ());
         }
 
-            yield sync_ai ();
-        private string[] supervised_users () {
-            string[] users = {};
-            foreach (var link in store.links) {
-                if (link.parent) {
         /* Every supervised account has an AI lock (nothing allowed until a parent says so); an account nobody
          * supervises any more has none. */
         private async void sync_ai () {
@@ -124,6 +120,10 @@ namespace Family {
             }
         }
 
+        private string[] supervised_users () {
+            string[] users = {};
+            foreach (var link in store.links) {
+                if (link.parent) {
                     foreach (unowned var user in link.users) {
                         if (!(user in users)) {
                             users += user;
@@ -1208,6 +1208,18 @@ namespace Family {
 
         /* ---- Blocked apps ---- */
 
+        /* Asks a parent to allow one AI feature: ask, creative, agents or downloads. Also what the model service
+         * calls when a download is refused. */
+        public async void ask_ai (string feature, BusName sender) throws GLib.Error {
+            var uid = yield caller_uid (sender);
+            yield asking.ask_ai ((int) uid, full_name (user_name (uid)), feature);
+        }
+
+        /* "" or the state of the latest request for an AI feature */
+        public async string get_ai_request (string feature, BusName sender) throws GLib.Error {
+            return asking.ai_request ((int) (yield caller_uid (sender)), feature);
+        }
+
         /* Asks a parent to allow the app that `key` (a path or Flatpak ref of the caller's blocked list) names */
         public async void ask_app (string key, BusName sender) throws GLib.Error {
             var uid = yield caller_uid (sender);
@@ -1282,15 +1294,3 @@ namespace Family {
         return status;
     }
 }
-        /* Asks a parent to allow one AI feature: ask, creative, agents or downloads. Also what the model service
-         * calls when a download is refused. */
-        public async void ask_ai (string feature, BusName sender) throws GLib.Error {
-            var uid = yield caller_uid (sender);
-            yield asking.ask_ai ((int) uid, full_name (user_name (uid)), feature);
-        }
-
-        /* "" or the state of the latest request for an AI feature */
-        public async string get_ai_request (string feature, BusName sender) throws GLib.Error {
-            return asking.ai_request ((int) (yield caller_uid (sender)), feature);
-        }
-

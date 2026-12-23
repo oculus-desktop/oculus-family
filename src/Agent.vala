@@ -477,9 +477,25 @@ namespace Family {
             return "";
         }
 
+        /* What an AI feature a child asks for is called (AiPolicy.FEATURES) */
+        private static string ai_feature (string feature) {
+            switch (feature) {
+                case "ask":
+                    return _("AI chat and Ask");
+                case "creative":
+                    return _("Creative AI apps");
+                case "agents":
+                    return _("AI agents");
+                default:
+                    return _("Downloading AI models");
+            }
+        }
+
         /* A few words on what is asked for */
         private static string what (Json.Object request) {
             switch (str (request, "kind")) {
+                case "ai":
+                    return _("Use: %s").printf (ai_feature (str (request, "detail")));
                 case "website":
                     return _("Visit %s").printf (str (request, "detail"));
                 case "install":
@@ -547,6 +563,8 @@ namespace Family {
                         title = _("You have more time");
                         last_remaining = int64.MAX;
                         withdraw_notification ("screen-time");
+                    } else if (str (request, "kind") == "ai") {
+                        title = _("You can now use: %s").printf (ai_feature (str (request, "detail")));
                     } else if (str (request, "kind") == "app") {
                         title = _("You can now use %s").printf (str (request, "message"));
                     } else if (str (request, "kind") == "install" && str (request, "action") == "android") {
@@ -624,7 +642,7 @@ namespace Family {
             );
             dialog.custom_bin.orientation = Gtk.Orientation.VERTICAL;
             dialog.custom_bin.spacing = 6;
-            var detail = str (request, "kind") == "time" ? "" : str (request, "detail");
+            var detail = str (request, "kind") == "time" || str (request, "kind") == "ai" ? "" : str (request, "detail");
             if (str (request, "kind") == "install" && str (request, "action") == "android") {
                 detail = _("Android app %s").printf (detail.substring ("android/".length));
             } else if (str (request, "kind") == "install") {

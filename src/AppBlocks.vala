@@ -95,6 +95,39 @@ namespace Family {
                 uid, Mct.AppFilter.deserialize (values.end (), uid), Mct.ManagerSetValueFlags.NONE, null);
         }
 
+        /* Holds back what the account's AI features that are not allowed stand for (Drift, Atelier, Cabinet, the agent
+         * launcher). With `release`, what the allowed features stand for is let go again: a parent just allowed them. */
+        public async void sync_ai (uid_t uid, string[] allowed, bool release) throws GLib.Error {
+            var current = yield blocked (uid);
+            var refs = AiPolicy.installed_refs ();
+            string[] want = AiPolicy.blocks_for (allowed, refs);
+            string[] left = {};
+            var changed = false;
+            foreach (unowned var entry in current) {
+                var feature = AiPolicy.feature_of (entry);
+                if (release && feature != "" && feature in allowed) {
+                    changed = true;
+                } else {
+                    left += entry;
+                }
+            }
+            foreach (unowned var key in want) {
+                if (!(key in left)) {
+                    left += key;
+                    changed = true;
+                }
+            }
+            if (!changed) {
+                return;
+            }
+            var values = new VariantDict ((yield manager.get_app_filter_async (uid, Mct.ManagerGetValueFlags.NONE, null))
+                                          .serialize ());
+            values.insert_value ("AppFilter",
+                                 new Variant.tuple ({ new Variant.boolean (false), new Variant.strv (left) }));
+            yield manager.set_app_filter_async (
+                uid, Mct.AppFilter.deserialize (values.end (), uid), Mct.ManagerSetValueFlags.NONE, null);
+        }
+
         public async void unblock (uid_t uid, string key) throws GLib.Error {
             var current = (yield manager.get_app_filter_async (uid, Mct.ManagerGetValueFlags.NONE, null))
                 .serialize ();

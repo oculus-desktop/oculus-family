@@ -43,6 +43,10 @@ void test_allow_each_feature () {
         assert_false (policy.allows (1000, "ask"));
         policy.allow (1000, "ask");
         assert_cmpstr (string.joinv (",", policy.read (1000)), CompareOperator.EQ, "ask,downloads");
+        // Cloud providers are their own feature, off until a parent allows them
+        assert_false (policy.allows (1000, "cloud"));
+        assert_true (policy.allow (1000, "cloud"));
+        assert_cmpstr (string.joinv (",", policy.read (1000)), CompareOperator.EQ, "ask,downloads,cloud");
         policy.allow (1000, "nonsense");
         assert_not_reached ();
     } catch (LinkError e) {

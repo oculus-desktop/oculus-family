@@ -1244,7 +1244,7 @@ namespace Family {
 
         /* ---- Blocked apps ---- */
 
-        /* Asks a parent to allow one AI feature: ask, creative, agents or downloads. Also what the model service
+        /* Asks a parent to allow one AI feature: ask, creative, agents, downloads or cloud. Also what the model service
          * calls when a download is refused. */
         public async void ask_ai (string feature, BusName sender) throws GLib.Error {
             var uid = yield caller_uid (sender);

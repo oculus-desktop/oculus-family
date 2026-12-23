@@ -488,6 +488,8 @@ namespace Family {
                     return _("Creative AI apps");
                 case "agents":
                     return _("AI agents");
+                case "cloud":
+                    return _("AI providers on the internet");
                 default:
                     return _("Downloading AI models");
             }

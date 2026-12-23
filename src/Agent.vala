@@ -2,6 +2,8 @@
  * parent, the answers back to the child), shows the window where a parent answers, and passes on what sandboxed apps
  * (the browser's blocked page) may ask: they get to talk to this name only, not to the system service. */
 namespace Family {
+    using OculusLink;
+
     [DBus (name = "com.oculusdesktop.Family1")]
     private interface System : Object {
         public signal void requests_changed ();

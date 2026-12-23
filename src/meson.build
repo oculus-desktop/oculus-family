@@ -1,12 +1,12 @@
 # What the tests exercise without a daemon
-core_files = files('Protocol.vala', 'Store.vala', 'Sites.vala', 'Revision.vala', 'Mail.vala', 'Requests.vala', 'Week.vala',
+core_files = files('Protocol.vala', 'Store.vala', 'Sites.vala', 'Revision.vala', 'Requests.vala', 'Week.vala',
     'ActivityLog.vala', 'AndroidApps.vala', 'Access.vala')
 
 # Holds requests for devices that are away. On Oculus the service does that itself: this is for the container, and
 # only installed there
 executable(
     'oculus-family-relay',
-    'Protocol.vala', 'Mail.vala', 'Tailnet.vala', 'Relay.vala',
+    'Protocol.vala', 'Relay.vala',
     dependencies: core_deps + [dependency('libsoup-3.0')],
     install: get_option('relay_only')
 )
@@ -15,7 +15,6 @@ if not get_option('relay_only')
     executable(
         'oculus-familyd',
         core_files,
-        'Tailnet.vala',
         'RemoteAdmin.vala',
         'Lockdown.vala',
         'Server.vala',
@@ -55,6 +54,7 @@ if not get_option('relay_only')
             dependency('gtk4'),
             valac.find_library('posix'),
             dependency('granite-7', version: '>=7.0'),
+            link.get_variable('oculuslink_dep'),
         ],
         vala_args: ['--vapidir', meson.project_source_root() / 'vapi', '--pkg', 'config'],
         install: true,

@@ -1,5 +1,7 @@
 /* What this computer's own app catalog (AppStream, as Flatpak downloads it) says about an app a child asks for */
 namespace Family {
+    using OculusLink;
+
     public class CatalogEntry : Object {
         private const string APPSTREAM = "/var/lib/flatpak/appstream";
         /* Small enough to travel in a sealed message */

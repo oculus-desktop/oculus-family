@@ -2,6 +2,8 @@
  * is no longer the one in force. Dictionaries and lists come back from AccountsService in no particular order, so
  * they are sorted first. */
 namespace Family {
+    using OculusLink;
+
     public string revision (Variant value) {
         return Checksum.compute_for_string (ChecksumType.SHA256, canonical (value));
     }

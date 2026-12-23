@@ -1,6 +1,8 @@
 /* A user's policies, as text that can travel between computers: malcontent's session limits, blocked apps and web
  * filter, the service's own weekend hours and whether activity is recorded. Writing needs the revision of what is being replaced. */
 namespace Family {
+    using OculusLink;
+
     public class Policies : Object {
         public const string[] KINDS = { "limits", "apps", "web", "week", "activity" };
 
@@ -32,14 +34,14 @@ namespace Family {
                     builder.add ("{sv}", "record", new Variant.boolean (activity.recording ((uint) uid)));
                     return builder.end ();
                 default:
-                    throw new Error.INVALID ("Unknown policy");
+                    throw new LinkError.INVALID ("Unknown policy");
             }
         }
 
         public async Variant write (uid_t uid, string kind, string text, string base_revision) throws GLib.Error {
             var current = yield read (uid, kind);
             if (revision (current) != base_revision) {
-                throw new Error.REFUSED (_("These settings were changed on that computer in the meantime."));
+                throw new LinkError.REFUSED (_("These settings were changed on that computer in the meantime."));
             }
             var value = Variant.parse (new VariantType ("a{sv}"), text);
             // Deserializing is what checks that it is a policy
@@ -63,7 +65,7 @@ namespace Family {
                 case "activity":
                     var record = value.lookup_value ("record", VariantType.BOOLEAN);
                     if (record == null) {
-                        throw new Error.INVALID ("Unknown policy");
+                        throw new LinkError.INVALID ("Unknown policy");
                     }
                     activity.set_recording ((uint) uid, record.get_boolean ());
                     break;

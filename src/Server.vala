@@ -1,5 +1,7 @@
 /* An HTTP server on the Tailscale address only, open while there is a link or an invitation, or to hold messages. */
 namespace Family {
+    using OculusLink;
+
     public class Server : Object {
         private const size_t MAX_BODY = 64 * 1024;
 
@@ -72,7 +74,7 @@ namespace Family {
                         request.get_response_headers ().append (SIGNATURE_HEADER, sign (reply_to_sign (nonce, reply), key));
                     }
                 } catch (GLib.Error e) {
-                    status = (e is Error.INVALID) ? 400 : 403;
+                    status = (e is LinkError.INVALID) ? 400 : 403;
                     var builder = new Json.Builder ();
                     builder.begin_object ().set_member_name ("error").add_string_value (e.message).end_object ();
                     reply = to_json (builder.get_root ());
@@ -96,7 +98,7 @@ namespace Family {
                 return hello (daemon.asking.relaying);
             }
             if (method != "POST") {
-                throw new Error.INVALID ("Unknown request");
+                throw new LinkError.INVALID ("Unknown request");
             }
             // Sealed messages: the recipient proves who sent them, so the carrier is only limited, not trusted
             var now = new DateTime.now_utc ().to_unix ();
@@ -120,11 +122,11 @@ namespace Family {
             // The link's own device, signing with the link's key, once
             if (link == null || !link.parent || link.device_id != peer.id || link.tailnet_user != peer.user
                 || !verify (body, signature, link.peer_sign_key)) {
-                throw new Error.REFUSED ("Not linked");
+                throw new LinkError.REFUSED ("Not linked");
             }
             replays.check (link.id, str (request, "nonce"), num (request, "time"), new DateTime.now_utc ().to_unix ());
             if (path != "/v1/" + str (request, "method")) {
-                throw new Error.REFUSED ("The request is for something else");
+                throw new LinkError.REFUSED ("The request is for something else");
             }
             reply_key = link.my_sign_secret;
             nonce = str (request, "nonce");
@@ -150,7 +152,7 @@ namespace Family {
                     yield daemon.drop_parent (link);
                     return "{}";
                 default:
-                    throw new Error.INVALID ("Unknown request");
+                    throw new LinkError.INVALID ("Unknown request");
             }
         }
     }

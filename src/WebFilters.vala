@@ -1,5 +1,7 @@
 /* A user's web filter in malcontent: what blocks a site, and allowing one. */
 namespace Family {
+    using OculusLink;
+
     public class WebFilters : Object {
         private const string CACHE_DIR = "/var/cache/malcontent-webd";
 
@@ -102,7 +104,7 @@ namespace Family {
                 name = name.substring (4);
             }
             if (name == "" || !Mct.WebFilter.validate_domain_name (name)) {
-                throw new Error.INVALID (_("That is not a website address."));
+                throw new LinkError.INVALID (_("That is not a website address."));
             }
             var filter = yield manager.get_web_filter_async (uid, Mct.ManagerGetValueFlags.NONE, null);
             var names = new string[] { name, "www." + name };

@@ -2,6 +2,8 @@
  * (oculus-activity), and whether that is being recorded. The copy here is the parent's: nothing the account can do
  * removes from it. Recording is on unless a parent turned it off. */
 namespace Family {
+    using OculusLink;
+
     public class ActivityEntry {
         public int64 time;
         public int64 seconds;

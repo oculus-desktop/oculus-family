@@ -3,6 +3,8 @@
  *
  * The service counts for itself: anything running in the child's own session could be stopped or lied to. */
 namespace Family {
+    using OculusLink;
+
     public class TimeStatus : Object {
         public bool limited;
         public bool allowed = true;

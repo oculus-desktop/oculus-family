@@ -1,4 +1,5 @@
 using Family;
+using OculusLink;
 
 void test_signatures () {
     var keys = KeyPair.signing ();
@@ -11,7 +12,7 @@ void test_signatures () {
         assert_false (verify (body, signature, other.public_key));
         assert_false (verify (body, "", keys.public_key));
         assert_false (verify (body, signature, "not a key"));
-    } catch (Family.Error e) {
+    } catch (LinkError e) {
         assert_not_reached ();
     }
 }
@@ -20,7 +21,7 @@ bool refused (ReplayGuard guard, string nonce, int64 time, int64 now) {
     try {
         guard.check ("link", nonce, time, now);
         return false;
-    } catch (Family.Error e) {
+    } catch (LinkError e) {
         return true;
     }
 }
@@ -130,7 +131,7 @@ void test_mail () {
         var refused = false;
         try {
             carried.open (child.public_key, stranger.secret_key);
-        } catch (Family.Error e) {
+        } catch (LinkError e) {
             refused = true;
         }
         assert_true (refused);
@@ -141,7 +142,7 @@ void test_mail () {
         refused = false;
         try {
             carried.open (child.public_key, parent.secret_key);
-        } catch (Family.Error e) {
+        } catch (LinkError e) {
             refused = true;
         }
         assert_true (refused);
@@ -167,7 +168,7 @@ void test_mail () {
         refused = false;
         try {
             again.put (envelope, "node-child", 1000);
-        } catch (Family.Error e) {
+        } catch (LinkError e) {
             refused = true;
         }
         assert_true (refused);
@@ -283,7 +284,7 @@ private HashTable<string, Variant> report (string kind, string url, string title
 
 private Json.Array events_of (Family.ActivityLog log, uint uid) {
     try {
-        return Family.parse_object (log.to_json_day (uid, "")).get_array_member ("events");
+        return OculusLink.parse_object (log.to_json_day (uid, "")).get_array_member ("events");
     } catch (GLib.Error e) {
         error ("%s", e.message);
     }

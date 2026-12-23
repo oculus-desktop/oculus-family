@@ -5,6 +5,8 @@
  *   Scheduled b, Budgeted b, Weekdays (uuu), Weekend (uuu): start and end in seconds of the day, seconds per day
  */
 namespace Family {
+    using OculusLink;
+
     /* One day's limits, as malcontent takes them */
     public class DayHours : Object {
         public bool scheduled;

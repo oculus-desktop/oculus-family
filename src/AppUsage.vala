@@ -2,6 +2,8 @@
  * time is the service's own count (TimeKeeper), so a report that stops coming shows up as time nothing was said
  * about rather than as less time. */
 namespace Family {
+    using OculusLink;
+
     private class Segment {
         public int64 start;
         public int64 seconds;

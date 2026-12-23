@@ -1,6 +1,8 @@
 /* The apps each account is not allowed: keeps the guard (app-guard.c) told, says when something was refused, and
  * unblocks what a parent agrees to. */
 namespace Family {
+    using OculusLink;
+
     [CCode (cheader_filename = "app-guard.h", has_target = true)]
     private delegate void GuardDenied (uint uid, string path);
 

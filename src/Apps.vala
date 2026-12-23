@@ -1,6 +1,8 @@
 /* The applications one account can start, for choosing which to block. The desktop files of the system are read
  * here; the account's own Flatpaks are asked for as that account, so that root never reads files it controls. */
 namespace Family {
+    using OculusLink;
+
     public class Apps : Object {
         private const string[] DIRECTORIES = {
             "/var/lib/flatpak/exports/share/applications", "/usr/local/share/applications", "/usr/share/applications"

@@ -1,6 +1,8 @@
 /* The account a linked parent uses on the child's computer: an administrator that can only sign in from elsewhere
  * (SSH, Remote Desktop). PAM refuses its group at the local screens, and the login screen doesn't list it. */
 namespace Family.RemoteAdmin {
+    using OculusLink;
+
     public const string GROUP = "oculus-remote-admin";
     private const string ACCOUNTS_DIR = "/var/lib/AccountsService/users";
 
@@ -14,7 +16,7 @@ namespace Family.RemoteAdmin {
         string? output, errors;
         yield process.communicate_utf8_async (input, null, out output, out errors);
         if (!process.get_successful ()) {
-            throw new Error.FAILED ("%s: %s", program, (errors ?? "").strip ());
+            throw new LinkError.FAILED ("%s: %s", program, (errors ?? "").strip ());
         }
         return output ?? "";
     }
@@ -52,7 +54,7 @@ namespace Family.RemoteAdmin {
 
     public async string create (string person, string password_hash, string ssh_key) throws GLib.Error {
         if (!valid_password_hash (password_hash) || !valid_ssh_key (ssh_key)) {
-            throw new Error.INVALID ("Bad password hash or SSH key");
+            throw new LinkError.INVALID ("Bad password hash or SSH key");
         }
 
         var taken = new GenericSet<string> (str_hash, str_equal);
@@ -84,7 +86,7 @@ namespace Family.RemoteAdmin {
     /* The password and SSH key a parent signs in with; also used when the same parent links again. */
     public async void set_credentials (string account, string password_hash, string ssh_key) throws GLib.Error {
         if (!account.has_prefix ("parent-") || !valid_password_hash (password_hash) || !valid_ssh_key (ssh_key)) {
-            throw new Error.INVALID ("Bad password hash or SSH key");
+            throw new LinkError.INVALID ("Bad password hash or SSH key");
         }
         yield run ({ "chpasswd", "--encrypted" }, "%s:%s\n".printf (account, password_hash));
         if (ssh_key != "") {
@@ -96,7 +98,7 @@ namespace Family.RemoteAdmin {
 
     public async void remove (string account) throws GLib.Error {
         if (!account.has_prefix ("parent-")) {
-            throw new Error.INVALID ("Not a remote administrator account: %s", account);
+            throw new LinkError.INVALID ("Not a remote administrator account: %s", account);
         }
         try {
             yield run ({ "loginctl", "terminate-user", account });

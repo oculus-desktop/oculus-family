@@ -1,6 +1,8 @@
 /* Why a website is blocked, worked out the way the resolver decides it (the patched nss-malcontent): an entry covers
  * its subdomains, the most specific one wins, and at the same level allowing beats blocking. */
 namespace Family {
+    using OculusLink;
+
     public class Category : Object {
         public string id { get; set; default = ""; }
         public string name { get; set; default = ""; }

@@ -1,6 +1,8 @@
 /* "Ask a parent": the requests a supervised account makes here and the answers to them, and, on a parent's computer,
  * the requests received and their answers. */
 namespace Family {
+    using OculusLink;
+
     public class Asking : Object {
         public signal void changed ();
 
@@ -117,7 +119,7 @@ namespace Family {
             } else if (relaying) {
                 mailbox.put (envelope, sender, now ());
             } else {
-                throw new Error.REFUSED ("This device does not hold messages");
+                throw new LinkError.REFUSED ("This device does not hold messages");
             }
         }
 
@@ -227,7 +229,7 @@ namespace Family {
 
         /* One request to each parent; the first to answer settles it */
         private string ask (int uid, string person, string kind, string action, string message, string detail,
-                            CatalogEntry? app = null) throws Error {
+                            CatalogEntry? app = null) throws LinkError {
             var existing = latest (uid, kind, action, detail);
             // An app that asks for something else by now is a new question
             if (existing != null && existing.state == "waiting" && existing.access == (app != null ? app.access : "")) {
@@ -254,7 +256,7 @@ namespace Family {
                     request.upgrade = app != null && app.access.contains ("\"changed\":{") ? "yes" : "allow";
                 }
                 if (!requests.add (request)) {
-                    throw new Error.REFUSED (_("Too many requests are waiting for an answer."));
+                    throw new LinkError.REFUSED (_("Too many requests are waiting for an answer."));
                 }
                 send_request (link, request);
             }
@@ -380,10 +382,10 @@ namespace Family {
             var name = SiteRules.normalize (host);
             var reason = name == "" ? "" : yield web_filters.reason ((uid_t) uid, name);
             if (parents_of (uid).size == 0) {
-                throw new Error.INVALID (_("There is nothing to ask for."));
+                throw new LinkError.INVALID (_("There is nothing to ask for."));
             }
             if (reason == "") {
-                throw new Error.INVALID (_("That website isn’t blocked."));
+                throw new LinkError.INVALID (_("That website isn’t blocked."));
             }
             ask (uid, person, "website", "", reason, name);
         }
@@ -410,7 +412,7 @@ namespace Family {
         /* `detail` is the minutes (0: the rest of the day) and the day they are for */
         public async void ask_time (int uid, string person, int minutes) throws GLib.Error {
             if (parents_of (uid).size == 0 || !(minutes == 0 || minutes == 15 || minutes == 30 || minutes == 60)) {
-                throw new Error.INVALID (_("There is nothing to ask for."));
+                throw new LinkError.INVALID (_("There is nothing to ask for."));
             }
             var day = new DateTime.now_local ().format ("%F");
             ask (uid, person, "time", "", "", "%d|%s".printf (minutes, day));
@@ -418,7 +420,7 @@ namespace Family {
 
         public async void ask_app (int uid, string person, string key, string name) throws GLib.Error {
             if (parents_of (uid).size == 0) {
-                throw new Error.INVALID (_("There is nothing to ask for."));
+                throw new LinkError.INVALID (_("There is nothing to ask for."));
             }
             ask (uid, person, "app", "", name, key);
         }
@@ -427,7 +429,7 @@ namespace Family {
         public async void ask_android_install (int uid, string person, string package, string name)
             throws GLib.Error {
             if (parents_of (uid).size == 0 || !AndroidApps.valid (package)) {
-                throw new Error.INVALID (_("There is nothing to ask for."));
+                throw new LinkError.INVALID (_("There is nothing to ask for."));
             }
             var clean = AndroidApps.clean_name (name);
             var shown = clean == "" || clean == package ? package : "%s (%s)".printf (clean, package);
@@ -438,7 +440,7 @@ namespace Family {
             if (parents_of (uid).size == 0
                 || !Regex.match_simple ("^app/[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_]+/[A-Za-z0-9_][A-Za-z0-9._-]*$", app_ref)
                 || !Regex.match_simple ("^[A-Za-z0-9_][A-Za-z0-9._-]*$", remote)) {
-                throw new Error.INVALID (_("There is nothing to ask for."));
+                throw new LinkError.INVALID (_("There is nothing to ask for."));
             }
             // What the parent reads comes from the system's own remote, not from whoever is asking.
             // (Not `remote-info`: an OCI remote such as ours refuses that)
@@ -465,7 +467,7 @@ namespace Family {
                     return;
                 }
             }
-            throw new Error.INVALID (_("That app is not available."));
+            throw new LinkError.INVALID (_("That app is not available."));
         }
 
         /* For an update that was held back, what it adds: taken from the host's copy of the version Flatpak refused,
@@ -546,7 +548,7 @@ namespace Family {
                 try {
                     // "The rest of the day" answered the day after is not an answer about that day
                     if (parts.length != 2 || parts[1] != new DateTime.now_local ().format ("%F")) {
-                        throw new Error.INVALID ("The request was for another day");
+                        throw new LinkError.INVALID ("The request was for another day");
                     }
                     yield time_keeper.grant ((uint) request.uid, int.parse (parts[0]));
                     request.state = "done";
@@ -646,11 +648,11 @@ namespace Family {
             }
         }
 
-        public void answer (int uid, string id, bool approve) throws Error {
+        public void answer (int uid, string id, bool approve) throws LinkError {
             var request = requests.find (id, true);
             var link = request != null ? store.find (request.link) : null;
             if (request == null || link == null || request.uid != uid || request.state != "waiting") {
-                throw new Error.INVALID (_("That request is no longer waiting."));
+                throw new LinkError.INVALID (_("That request is no longer waiting."));
             }
             request.state = approve ? "approved" : "declined";
             send_answer (link, request);

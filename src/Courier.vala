@@ -1,6 +1,8 @@
 /* Gets sealed messages to the other computer of a link: straight to it when it is there, and left with every other
  * device that holds messages when it isn't. Also collects what others held for this one. */
 namespace Family {
+    using OculusLink;
+
     public class Courier : Object {
         private class Outgoing {
             public Envelope envelope;

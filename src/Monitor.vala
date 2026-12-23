@@ -1,6 +1,8 @@
 /* Learns of pending password prompts from polkitd itself, by watching the system bus: what an application in the
  * child's session says it is asking for is not to be trusted. */
 namespace Family {
+    using OculusLink;
+
     public class Prompt : Object {
         public string cookie { get; set; default = ""; }
         public string action { get; set; default = ""; }

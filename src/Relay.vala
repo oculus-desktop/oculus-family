@@ -1,6 +1,8 @@
 /* oculus-family-relay: holds family requests and answers for devices that are away, and does nothing else. No
  * accounts, no keys, no policy. For a home server or NAS that is on the tailnet; also the container image. */
 namespace Family {
+    using OculusLink;
+
     private Mailbox mailbox;
     private Tailnet tailnet;
 
@@ -14,7 +16,7 @@ namespace Family {
             return hello (true);
         }
         if (method != "POST") {
-            throw new Error.INVALID ("Unknown request");
+            throw new LinkError.INVALID ("Unknown request");
         }
         switch (path) {
             case "/v1/deposit":
@@ -27,7 +29,7 @@ namespace Family {
                 mailbox.acknowledge (peer.id, strings (parse_object (body), "ids"));
                 return "{}";
             default:
-                throw new Error.REFUSED ("This device only holds messages");
+                throw new LinkError.REFUSED ("This device only holds messages");
         }
     }
 
@@ -127,17 +129,17 @@ namespace Family {
             var one = new uint8[1];
             while (!line.str.has_suffix ("\r\n")) {
                 if (line.len > 107 || (yield connection.input_stream.read_async (one)) != 1) {
-                    throw new Error.INVALID ("No PROXY line");
+                    throw new LinkError.INVALID ("No PROXY line");
                 }
                 line.append_c ((char) one[0]);
             }
             var fields = line.str.strip ().split (" ");
             if (fields.length != 6 || fields[0] != "PROXY" || (fields[1] != "TCP4" && fields[1] != "TCP6")) {
-                throw new Error.INVALID ("Not a PROXY line");
+                throw new LinkError.INVALID ("Not a PROXY line");
             }
             var from = new InetSocketAddress.from_string (fields[2], (uint) int.parse (fields[4]));
             if (from == null) {
-                throw new Error.INVALID ("Not an address");
+                throw new LinkError.INVALID ("Not an address");
             }
             connection.socket.timeout = 0;
             server.accept_iostream (connection, connection.get_local_address (), from);

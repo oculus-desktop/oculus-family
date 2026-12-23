@@ -1,5 +1,7 @@
 /* Requests for a parent's permission, on both sides: asked here, or received here to be answered. */
 namespace Family {
+    using OculusLink;
+
     public class Request : Object {
         /* The link it travels on */
         public string id { get; set; default = ""; }

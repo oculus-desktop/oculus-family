@@ -2,6 +2,8 @@
  * Android answers, so the account can't hide an app from its parent. An app is "android/<package>" in the account's
  * blocked list, and "android-install/<package>" once a parent agreed that it may be installed. */
 namespace Family {
+    using OculusLink;
+
     public class AndroidApps : Object {
         public const string PREFIX = "android/";
         public const string APPROVED = "android-install/";

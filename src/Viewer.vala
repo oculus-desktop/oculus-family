@@ -3,6 +3,8 @@
  * "View Screen": view-only, and the person being looked at is told for as long as the parent is there. In a parent's
  * own off-screen desktop on a child's computer it has control, and the session ends a while after they leave. */
 namespace Family {
+    using OculusLink;
+
     [DBus (name = "com.oculusdesktop.FamilyViewer")]
     public class Viewer : Object {
         private const string SERVER = "/usr/libexec/gnome-remote-desktop-daemon";

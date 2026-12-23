@@ -2,6 +2,8 @@
  * parent: a polkit admin rule names only the remote administrators for those. The child's own account is Standard,
  * and a local administrator's password is not enough either. */
 namespace Family {
+    using OculusLink;
+
     public class Lockdown : Object {
         public const string MARKER = "/etc/oculus/family-managed";
         public const string RULES = "/etc/polkit-1/rules.d/47-oculus-family.rules";

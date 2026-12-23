@@ -1,6 +1,8 @@
 /* oculus-familyd: the links between a parent's computers and a child's. Runs as root on the system bus as
  * com.oculusdesktop.Family1; Screen Time & Limits is its client. */
 namespace Family {
+    using OculusLink;
+
     [DBus (name = "com.oculusdesktop.Family1")]
     public class Daemon : Object {
         private const string STATE_DIR = "/var/lib/oculus-family";
@@ -150,7 +152,7 @@ namespace Family {
             var result = yield authority.check_authorization (
                 subject, action, details, Polkit.CheckAuthorizationFlags.ALLOW_USER_INTERACTION);
             if (!result.get_is_authorized ()) {
-                throw new Error.REFUSED (_("Permission was not granted."));
+                throw new LinkError.REFUSED (_("Permission was not granted."));
             }
         }
 
@@ -197,7 +199,7 @@ namespace Family {
         public async void allow_website (string host, BusName sender) throws GLib.Error {
             var uid = yield caller_uid (sender);
             if (SiteRules.normalize (host) == "") {
-                throw new Error.INVALID (_("That is not a website address."));
+                throw new LinkError.INVALID (_("That is not a website address."));
             }
             yield authorize (sender, "com.oculusdesktop.family.allow-website",
                              _("Authentication is required to allow the website %s").printf (SiteRules.normalize (host)));
@@ -289,7 +291,7 @@ namespace Family {
             string state;
             var peers = yield tailnet.status (out self, out ips, out state);
             if (ips.length == 0) {
-                throw new Error.FAILED (_("Turn on Tailscale and sign in first."));
+                throw new LinkError.FAILED (_("Turn on Tailscale and sign in first."));
             }
             var builder = new Json.Builder ();
             builder.begin_array ();
@@ -315,7 +317,7 @@ namespace Family {
                     return peer;
                 }
             }
-            throw new Error.INVALID (_("That device is not on your tailnet."));
+            throw new LinkError.INVALID (_("That device is not on your tailnet."));
         }
 
         /* ---- The child's computer ---- */
@@ -326,12 +328,12 @@ namespace Family {
             string[] supervised = users;
             yield authorize (sender, "com.oculusdesktop.family.invite");
             if (supervised.length == 0) {
-                throw new Error.INVALID (_("Choose who the parent supervises."));
+                throw new LinkError.INVALID (_("Choose who the parent supervises."));
             }
             foreach (unowned var user in supervised) {
                 unowned var entry = Posix.getpwnam (user);
                 if (entry == null || entry.pw_uid < 1000 || user.has_prefix ("-")) {
-                    throw new Error.INVALID (_("No such user: %s"), user);
+                    throw new LinkError.INVALID (_("No such user: %s"), user);
                 }
             }
             var peer = yield find_peer (device_id);
@@ -368,14 +370,14 @@ namespace Family {
         public async string accept_link (Peer peer, Json.Object request) throws GLib.Error {
             var invitation = store.invitation_for (peer.id, now ());
             if (invitation == null || invitation.tailnet_user != peer.user || accepting) {
-                throw new Error.REFUSED ("This computer is not expecting that device. Invite it again there.");
+                throw new LinkError.REFUSED ("This computer is not expecting that device. Invite it again there.");
             }
             var person = str (request, "person");
             var sign_key = str (request, "sign-key");
             var box_key = str (request, "box-key");
             if (person == "" || person.length > 100 || Base64.decode (sign_key).length != Sodium.SIGN_PUBLIC_BYTES
                 || Base64.decode (box_key).length != Sodium.BOX_PUBLIC_BYTES) {
-                throw new Error.INVALID ("Bad request");
+                throw new LinkError.INVALID ("Bad request");
             }
 
             accepting = true;
@@ -487,10 +489,10 @@ namespace Family {
         }
 
         /* A supervised account named by a parent's request */
-        private unowned Posix.Passwd supervised (Link link, string user) throws Error {
+        private unowned Posix.Passwd supervised (Link link, string user) throws LinkError {
             unowned var entry = user in link.users ? Posix.getpwnam (user) : null;
             if (entry == null) {
-                throw new Error.REFUSED ("That account is not supervised by you");
+                throw new LinkError.REFUSED ("That account is not supervised by you");
             }
             return entry;
         }
@@ -585,7 +587,7 @@ namespace Family {
         public async void remove_parent (string link_id, BusName sender) throws GLib.Error {
             var link = store.find (link_id);
             if (link == null || !link.parent) {
-                throw new Error.INVALID ("No such parent");
+                throw new LinkError.INVALID ("No such parent");
             }
             yield authorize (sender, "com.oculusdesktop.family.unlink");
             yield drop_parent (link);
@@ -599,16 +601,16 @@ namespace Family {
             yield authorize (sender, "com.oculusdesktop.family.add-device");
             var uid = yield caller_uid (sender);
             if (password.char_count () < 8) {
-                throw new Error.INVALID (_("Use a password of at least 8 characters."));
+                throw new LinkError.INVALID (_("Use a password of at least 8 characters."));
             }
             if (!RemoteAdmin.valid_ssh_key (ssh_key)) {
-                throw new Error.INVALID ("Not an SSH public key");
+                throw new LinkError.INVALID ("Not an SSH public key");
             }
             var peer = yield find_peer (device_id);
             unowned var salt = Crypt.gensalt (null, 0, null, 0);
             unowned var hash = salt != null ? Crypt.crypt (password, salt) : null;
             if (hash == null || !RemoteAdmin.valid_password_hash (hash)) {
-                throw new Error.FAILED ("Could not hash the password");
+                throw new LinkError.FAILED ("Could not hash the password");
             }
 
             var signing = KeyPair.signing ();
@@ -643,7 +645,7 @@ namespace Family {
             };
             link.users = strings (reply, "users");
             if (link.id == "" || store.find (link.id) != null) {
-                throw new Error.FAILED ("That computer sent a bad reply");
+                throw new LinkError.FAILED ("That computer sent a bad reply");
             }
             // Linking again replaces what was there
             for (var i = store.links.size - 1; i >= 0; i--) {
@@ -660,7 +662,7 @@ namespace Family {
             var uid = yield caller_uid (sender);
             var link = store.find (link_id);
             if (link == null || link.parent || link.owner_uid != uid) {
-                throw new Error.INVALID ("No such device");
+                throw new LinkError.INVALID ("No such device");
             }
             return link;
         }
@@ -678,10 +680,10 @@ namespace Family {
         }
 
         /* The last answer about a linked computer's account, for when it can't be reached */
-        private static string cache_path (string link_id, string user) throws Error {
+        private static string cache_path (string link_id, string user) throws LinkError {
             // Both names came from the other computer
             if (!Regex.match_simple ("^[0-9a-f]+$", link_id) || !Regex.match_simple ("^[a-z_][a-z0-9_.-]*$", user)) {
-                throw new Error.INVALID ("Bad name");
+                throw new LinkError.INVALID ("Bad name");
             }
             return Path.build_filename (STATE_DIR, "policy-%s-%s.json".printf (link_id, user));
         }
@@ -710,7 +712,7 @@ namespace Family {
                 return text;
             } catch (GLib.Error e) {
                 // A refusal is an answer; only silence falls back to what was seen before
-                if (e is Error.REFUSED || !FileUtils.test (path, FileTest.EXISTS)) {
+                if (e is LinkError.REFUSED || !FileUtils.test (path, FileTest.EXISTS)) {
                     throw e;
                 }
                 string cached;
@@ -752,11 +754,11 @@ namespace Family {
             var uid = yield caller_uid (sender);
             unowned var entry = Posix.getpwnam (user);
             if (entry == null || entry.pw_uid < 1000 || user.has_prefix ("-")) {
-                throw new Error.INVALID (_("No such user: %s"), user);
+                throw new LinkError.INVALID (_("No such user: %s"), user);
             }
             var home = entry.pw_dir;
             if (uid != (int) entry.pw_uid && !is_administrator (uid)) {
-                throw new Error.REFUSED (_("Permission was not granted."));
+                throw new LinkError.REFUSED (_("Permission was not granted."));
             }
             var builder = new Json.Builder ();
             yield Apps.list (builder, user, home);
@@ -783,7 +785,7 @@ namespace Family {
             foreach (unowned var user in link.users) {
                 try {
                     FileUtils.unlink (cache_path (link.id, user));
-                } catch (Error e) {
+                } catch (LinkError e) {
                     debug ("%s", e.message);
                 }
             }
@@ -880,7 +882,7 @@ namespace Family {
             var uid = yield caller_uid (sender);
             var name = user_name (uid);
             if (uid != 0 && name != user && name != "greetd" && !(name in members_of ("wheel"))) {
-                throw new Error.REFUSED (_("Permission was not granted."));
+                throw new LinkError.REFUSED (_("Permission was not granted."));
             }
         }
 
@@ -898,7 +900,7 @@ namespace Family {
         private static uint uid_of (string user) throws GLib.Error {
             unowned var entry = Posix.getpwnam (user);
             if (entry == null) {
-                throw new Error.INVALID (_("There is no such account."));
+                throw new LinkError.INVALID (_("There is no such account."));
             }
             return (uint) entry.pw_uid;
         }
@@ -915,7 +917,7 @@ namespace Family {
             yield authorize (sender, "com.oculusdesktop.settings.screentime-limits.administration");
             var uid = uid_of (user);
             if (uid < 1000) {
-                throw new Error.REFUSED (_("Permission was not granted."));
+                throw new LinkError.REFUSED (_("Permission was not granted."));
             }
             time_keeper.week.set_plan ((uint) uid, Variant.parse (new VariantType ("a{sv}"), plan));
             yield time_keeper.apply_week ((uint) uid, true);
@@ -953,7 +955,7 @@ namespace Family {
             var uid = yield caller_uid (sender);
             var name = user_name (uid);
             if (name != user && name != "greetd") {
-                throw new Error.REFUSED (_("Permission was not granted."));
+                throw new LinkError.REFUSED (_("Permission was not granted."));
             }
             yield asking.ask_time ((int) uid_of (user), full_name (user), minutes);
         }
@@ -975,7 +977,7 @@ namespace Family {
             }
             // Replaced by an update while running
             if (program != "/usr/bin/gala" && program != "/usr/bin/gala (deleted)") {
-                throw new Error.REFUSED (_("Permission was not granted."));
+                throw new LinkError.REFUSED (_("Permission was not granted."));
             }
             app_usage.report ((uint) yield caller_uid (sender), app_id, name);
         }
@@ -984,7 +986,7 @@ namespace Family {
         public async string get_app_usage (string user, string date, BusName sender) throws GLib.Error {
             var uid = yield caller_uid (sender);
             if (uid != 0 && user_name (uid) != user && !is_administrator (uid)) {
-                throw new Error.REFUSED (_("Permission was not granted."));
+                throw new LinkError.REFUSED (_("Permission was not granted."));
             }
             return app_usage.to_json_day (uid_of (user), date);
         }
@@ -1029,7 +1031,7 @@ namespace Family {
         public async string get_activity (string user, string date, BusName sender) throws GLib.Error {
             var uid = yield caller_uid (sender);
             if (uid != 0 && user_name (uid) != user && !is_administrator (uid)) {
-                throw new Error.REFUSED (_("Permission was not granted."));
+                throw new LinkError.REFUSED (_("Permission was not granted."));
             }
             return activity.to_json_day (uid_of (user), date);
         }
@@ -1068,7 +1070,7 @@ namespace Family {
             var uid = (int) supervised (link, user).pw_uid;
             var reply = yield share_screen (uid, link.person, address, false);
             if (reply == null) {
-                throw new Error.FAILED (_("%s isn’t signed in on that computer.").printf (full_name (user)));
+                throw new LinkError.FAILED (_("%s isn’t signed in on that computer.").printf (full_name (user)));
             }
             return reply;
         }
@@ -1090,7 +1092,7 @@ namespace Family {
             }
             if (reply == null) {
                 yield systemd_unit ("StopUnit", desktop_unit (link.account));
-                throw new Error.FAILED (_("The desktop could not be started."));
+                throw new LinkError.FAILED (_("The desktop could not be started."));
             }
             return reply;
         }
@@ -1114,7 +1116,7 @@ namespace Family {
                     return;
                 }
             }
-            throw new Error.REFUSED (_("Permission was not granted."));
+            throw new LinkError.REFUSED (_("Permission was not granted."));
         }
 
         /* Has the session of `uid` shared, with a password made for this once. What a viewer needs to connect, or
@@ -1138,7 +1140,7 @@ namespace Family {
                     return null;
                 }
                 message ("Could not share the screen of uid %d: %s", uid, e.message);
-                throw new Error.FAILED (_("The screen could not be shared."));
+                throw new LinkError.FAILED (_("The screen could not be shared."));
             }
 
             var builder = new Json.Builder ();
@@ -1181,7 +1183,7 @@ namespace Family {
             var user = user_name (uid);
             unowned var entry = Posix.getpwnam (user);
             if (entry == null || !(key in yield app_blocks.blocked ((uid_t) uid))) {
-                throw new Error.INVALID (_("There is nothing to ask for."));
+                throw new LinkError.INVALID (_("There is nothing to ask for."));
             }
             var home = entry.pw_dir;
             // Named from this computer's own list, not by the account asking

@@ -1,5 +1,7 @@
 /* The links and invitations this computer knows about, in one root-only file. */
 namespace Family {
+    using OculusLink;
+
     /* One side of a pairing. On the child's computer `parent` is true and `account` is the remote administrator
      * account made for that parent; on the parent's, `owner_uid` is the local user the device belongs to. */
     public class Link : Object {

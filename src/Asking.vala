@@ -3,7 +3,7 @@
 namespace Family {
     using OculusLink;
 
-    public class Asking : Object {
+    public class Asking : Object, MessageSender {
         public signal void changed ();
 
         private Store store;
@@ -165,6 +165,16 @@ namespace Family {
                 }
             } catch (GLib.Error e) {
                 warning ("Ignored a message: %s", e.message);
+            }
+        }
+
+        /* A finished message for the supervised computer of `link`, sealed to it and given to the courier */
+        public void send_text (Link link, string payload) {
+            try {
+                courier.send (Envelope.seal (payload, link.device_id, link.id, link.peer_box_key, link.my_box_secret,
+                                             now ()));
+            } catch (GLib.Error e) {
+                warning ("Could not send to %s: %s", link.device_name, e.message);
             }
         }
 

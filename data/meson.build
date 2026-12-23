@@ -23,3 +23,5 @@ install_data('oculus-family.firewalld.xml', rename: 'oculus-family.xml',
              install_dir: prefix / 'lib' / 'firewalld' / 'services')
 configure_file(input: 'com.oculusdesktop.FamilyAgent.desktop.in', output: 'com.oculusdesktop.FamilyAgent.desktop',
                copy: true, install_dir: datadir / 'applications')
+# A paired computer of the same person may ask for the account merge (oculus-pairing's handlers.d)
+install_data('oculus-family.handler', rename: 'oculus-family.conf', install_dir: datadir / 'oculus-pairing' / 'handlers.d')

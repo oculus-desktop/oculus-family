@@ -635,6 +635,31 @@ namespace Family {
             yield drop_parent (link);
         }
 
+        /* ---- One account on supervised computers, for a person's paired computers ---- */
+
+        /* The paired computer asks (through oculus-pairingd): answers a parent computer working out which supervised
+         * computers both are linked to. Only that service, as root, may call. */
+        public async string handle (string account, string peer_name, string payload, BusName sender) throws GLib.Error {
+            if ((yield caller_uid (sender)) != 0) {
+                throw new LinkError.REFUSED (_("Permission was not granted."));
+            }
+            unowned var entry = Posix.getpwnam (account);
+            if (entry == null) {
+                throw new LinkError.INVALID ("No such account");
+            }
+            return new MergeExchange (store).answer ((int) entry.pw_uid, parse_object (payload), now ());
+        }
+
+        /* The person at this computer: their paired computer is to share the parent account on every supervised
+         * computer they are both linked to. Needs the person to be a parent here, and sends one message to each. */
+        public async int share_parent_account (string pair_id, BusName sender) throws GLib.Error {
+            yield authorize (sender, "com.oculusdesktop.family.add-device");
+            var uid = yield caller_uid (sender);
+            var account = user_name (uid);
+            var caller = new PairingCaller (bus, account, pair_id);
+            return yield new MergeExchange (store).start (uid, pair_id, caller, asking, now ());
+        }
+
         /* ---- The parent's computer ---- */
 
         /* Takes up the invitation that `device_id` made for this computer. `password` is for the account created
@@ -1303,5 +1328,30 @@ namespace Family {
         });
         loop.run ();
         return status;
+    }
+
+    /* A call to the paired computer through oculus-pairingd, which signs it with the pairing's key */
+    public class PairingCaller : Object, PeerCaller {
+        private DBusConnection bus;
+        private string account;
+        private string pair_id;
+
+        public PairingCaller (DBusConnection bus, string account, string pair_id) {
+            this.bus = bus;
+            this.account = account;
+            this.pair_id = pair_id;
+        }
+
+        public async Json.Object call (Json.Object request) throws GLib.Error {
+            var node = new Json.Node (Json.NodeType.OBJECT);
+            node.set_object (request);
+            var reply = yield bus.call ("com.oculusdesktop.PairingD1", "/com/oculusdesktop/PairingD1",
+                                        "com.oculusdesktop.PairingD1", "CallPeerFor",
+                                        new Variant ("(ssss)", account, pair_id, "oculus-family", to_json (node)),
+                                        new VariantType ("(s)"), DBusCallFlags.NONE, 60000);
+            string text;
+            reply.get ("(s)", out text);
+            return parse_object (text);
+        }
     }
 }

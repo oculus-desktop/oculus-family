@@ -1,0 +1,4 @@
+[Handler]
+BusName=com.oculusdesktop.Family1
+ObjectPath=/com/oculusdesktop/Family1
+Interface=com.oculusdesktop.Family1

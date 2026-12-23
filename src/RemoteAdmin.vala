@@ -120,15 +120,15 @@ namespace Family.RemoteAdmin {
         if (!keep.has_prefix ("parent-") || !drop.has_prefix ("parent-") || keep == drop) {
             throw new LinkError.INVALID ("Not remote administrator accounts");
         }
+        // getpwnam gives back one shared buffer: copy what is needed before the next lookup
         unowned var dropped = Posix.getpwnam (drop);
-        unowned var kept = Posix.getpwnam (keep);
-        if (kept == null) {
-            throw new LinkError.INVALID ("No such account: %s", keep);
-        }
         if (dropped == null) {
             return;
         }
-        var home = dropped.pw_dir;
+        var home = dropped.pw_dir.dup ();
+        if (Posix.getpwnam (keep) == null) {
+            throw new LinkError.INVALID ("No such account: %s", keep);
+        }
         string keys = "";
         try {
             FileUtils.get_contents (Path.build_filename (home, ".ssh", "authorized_keys"), out keys);

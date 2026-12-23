@@ -46,12 +46,16 @@ namespace Family {
     public class MergeMessage : Object {
         public static string build (MergeRecord record, string sign_secret_a, string sign_secret_b) {
             var text = record.to_text ();
+            return assemble (text, sign (text, sign_secret_a), sign (text, sign_secret_b));
+        }
+
+        public static string assemble (string text, string sig_a, string sig_b) {
             var builder = new Json.Builder ();
             builder.begin_object ();
             builder.set_member_name ("type").add_string_value ("merge-account");
             builder.set_member_name ("record").add_string_value (text);
-            builder.set_member_name ("sig-a").add_string_value (sign (text, sign_secret_a));
-            builder.set_member_name ("sig-b").add_string_value (sign (text, sign_secret_b));
+            builder.set_member_name ("sig-a").add_string_value (sig_a);
+            builder.set_member_name ("sig-b").add_string_value (sig_b);
             builder.end_object ();
             return to_json (builder.get_root ());
         }
@@ -111,6 +115,116 @@ namespace Family {
             drop.account = keep.account;
             store.save ();
             return keep.account;
+        }
+    }
+
+    /* A call to the other computer of a pairing, over oculus-pairing's signed channel */
+    public interface PeerCaller : Object {
+        public abstract async Json.Object call (Json.Object request) throws GLib.Error;
+    }
+
+    /* Hands a finished message to the courier, sealed for the supervised computer of `link` */
+    public interface MessageSender : Object {
+        public abstract void send_text (Link link, string payload);
+    }
+
+    /* The two parent computers agreeing. `uid` is the local account that is paired; only links it owns count. */
+    public class MergeExchange : Object {
+        private Store store;
+
+        public MergeExchange (Store store) {
+            this.store = store;
+        }
+
+        private Gee.ArrayList<Link> links_of (int uid) {
+            var found = new Gee.ArrayList<Link> ();
+            foreach (var link in store.links) {
+                if (!link.parent && link.owner_uid == uid) {
+                    found.add (link);
+                }
+            }
+            return found;
+        }
+
+        /* On the computer that starts: for each supervised computer both are linked to, one message to it. Returns
+         * how many were sent. */
+        public async int start (int uid, string pairing, PeerCaller peer, MessageSender sender, int64 now) throws GLib.Error {
+            var request = new Json.Object ();
+            request.set_string_member ("op", "merge-offer");
+            request.set_string_member ("pairing", pairing);
+            var devices = new Json.Array ();
+            foreach (var link in links_of (uid)) {
+                var entry = new Json.Object ();
+                entry.set_string_member ("device", link.device_id);
+                entry.set_string_member ("link", link.id);
+                devices.add_object_element (entry);
+            }
+            request.set_array_member ("devices", devices);
+            var offer = yield peer.call (request);
+            var sent = 0;
+            foreach (var element in offer.get_array_member ("links").get_elements ()) {
+                var theirs = element.get_object ();
+                Link? mine = null;
+                foreach (var link in links_of (uid)) {
+                    if (link.device_id == str (theirs, "device")) {
+                        mine = link;
+                    }
+                }
+                if (mine == null || mine.id == str (theirs, "link")) {
+                    continue;
+                }
+                var record = new MergeRecord () {
+                    pairing = pairing, device = mine.device_id, link_a = mine.id, link_b = str (theirs, "link"),
+                    nonce = random_id (), created = now
+                };
+                var text = record.to_text ();
+                var ask = new Json.Object ();
+                ask.set_string_member ("op", "merge-sign");
+                ask.set_string_member ("record", text);
+                var signed = yield peer.call (ask);
+                sender.send_text (mine, MergeMessage.assemble (text, sign (text, mine.my_sign_secret), str (signed, "sig")));
+                sent++;
+            }
+            return sent;
+        }
+
+        /* On the other computer: answers what start () asks */
+        public string answer (int uid, Json.Object request, int64 now) throws GLib.Error {
+            var op = str (request, "op");
+            var reply = new Json.Object ();
+            if (op == "merge-offer") {
+                var links = new Json.Array ();
+                foreach (var element in request.get_array_member ("devices").get_elements ()) {
+                    var device = str (element.get_object (), "device");
+                    foreach (var link in links_of (uid)) {
+                        if (link.device_id == device) {
+                            var entry = new Json.Object ();
+                            entry.set_string_member ("device", device);
+                            entry.set_string_member ("link", link.id);
+                            links.add_object_element (entry);
+                        }
+                    }
+                }
+                reply.set_array_member ("links", links);
+            } else if (op == "merge-sign") {
+                var text = str (request, "record");
+                var record = MergeRecord.parse (text);
+                Link? mine = null;
+                foreach (var link in links_of (uid)) {
+                    if (link.id == record.link_b && link.device_id == record.device) {
+                        mine = link;
+                    }
+                }
+                if (mine == null || record.created > now + MAX_CLOCK_SKEW || record.created < now - 600) {
+                    throw new LinkError.REFUSED ("Not one of my links, or not current");
+                }
+                reply.set_string_member ("sig", sign (text, mine.my_sign_secret));
+            } else {
+                throw new LinkError.INVALID ("Unknown request");
+            }
+            var node = new Json.Node (Json.NodeType.OBJECT);
+            node.set_object (reply);
+            return to_json (node);
         }
     }
 }

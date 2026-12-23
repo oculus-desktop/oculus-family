@@ -112,6 +112,60 @@ namespace Family.RemoteAdmin {
         }
     }
 
+    public const string MERGED_DIR = "/var/lib/oculus-family/merged";
+
+    /* Two parent accounts of one person become one: `drop`'s sign-in keys are added to `keep`, and its home folder is
+     * moved aside (not deleted) before it is removed. */
+    public async void merge (string keep, string drop) throws GLib.Error {
+        if (!keep.has_prefix ("parent-") || !drop.has_prefix ("parent-") || keep == drop) {
+            throw new LinkError.INVALID ("Not remote administrator accounts");
+        }
+        unowned var dropped = Posix.getpwnam (drop);
+        unowned var kept = Posix.getpwnam (keep);
+        if (kept == null) {
+            throw new LinkError.INVALID ("No such account: %s", keep);
+        }
+        if (dropped == null) {
+            return;
+        }
+        var home = dropped.pw_dir;
+        string keys = "";
+        try {
+            FileUtils.get_contents (Path.build_filename (home, ".ssh", "authorized_keys"), out keys);
+        } catch (FileError e) {
+            // No keys to bring
+        }
+        var wanted = new StringBuilder ();
+        foreach (var line in keys.split ("\n")) {
+            if (line.strip () != "" && valid_ssh_key (line.strip ())) {
+                wanted.append (line.strip ()).append_c ('\n');
+            }
+        }
+        if (wanted.len > 0) {
+            // As the kept account, with what it has already: only lines it lacks
+            yield run ({ "runuser", "-u", keep, "--", "sh", "-c",
+                         "umask 077 && mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && " +
+                         "while IFS= read -r l; do grep -qxF -- \"$l\" ~/.ssh/authorized_keys || echo \"$l\" >> ~/.ssh/authorized_keys; done" },
+                       wanted.str);
+        }
+        try {
+            yield run ({ "loginctl", "terminate-user", drop });
+        } catch (GLib.Error e) {
+            // Not signed in
+        }
+        DirUtils.create_with_parents (MERGED_DIR, 0700);
+        var moved = Path.build_filename (MERGED_DIR, "%s-%lld".printf (drop, new DateTime.now_utc ().to_unix ()));
+        if (FileUtils.test (home, FileTest.IS_DIR)) {
+            yield run ({ "mv", "--", home, moved });
+        }
+        try {
+            yield run ({ "userdel", "--force", drop });
+        } finally {
+            FileUtils.unlink (Path.build_filename (ACCOUNTS_DIR, drop));
+        }
+        message ("Merged %s into %s; its home is in %s", drop, keep, moved);
+    }
+
     /* A supervised user can't stay an administrator: it could undo everything. */
     public async void make_standard (string user) throws GLib.Error {
         var groups = (yield run ({ "id", "--name", "--groups", "--", user })).strip ().split (" ");
@@ -122,6 +176,14 @@ namespace Family.RemoteAdmin {
             yield run ({ "/usr/libexec/oculus-set-homed-admin", user, "standard" });
         } else {
             yield run ({ "gpasswd", "--delete", user, "wheel" });
+        }
+    }
+}
+
+namespace Family {
+    public class RealAccountOps : Object, AccountOps {
+        public async void merge (string keep, string drop) throws GLib.Error {
+            yield RemoteAdmin.merge (keep, drop);
         }
     }
 }

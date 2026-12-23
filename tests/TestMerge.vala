@@ -123,9 +123,116 @@ void test_refusals () {
     assert_cmpint (ops.merged.length, CompareOperator.EQ, 0);
 }
 
+class Direct : Object, PeerCaller {
+    public MergeExchange other;
+    public int uid;
+    public async Json.Object call (Json.Object request) throws GLib.Error {
+        return parse_object (other.answer (uid, request, 1000));
+    }
+}
+
+class Collect : Object, MessageSender {
+    public string text = "";
+    public Link? via = null;
+    public void send_text (Link link, string payload) {
+        via = link;
+        text = payload;
+    }
+}
+
+void test_exchange () {
+    // The child's computer
+    var child = fresh_store ();
+    var ka = KeyPair.signing ();
+    var kb = KeyPair.signing ();
+    // What each parent computer holds: its end of the link
+    var deck = fresh_store ();
+    var shed = fresh_store ();
+    var deck_link = new Link () { id = "aa", device_id = "n-child", owner_uid = 1000, my_sign_public = ka.public_key,
+                                  my_sign_secret = ka.secret_key };
+    var shed_link = new Link () { id = "bb", device_id = "n-child", owner_uid = 1000, my_sign_public = kb.public_key,
+                                  my_sign_secret = kb.secret_key };
+    deck.links.add (deck_link);
+    shed.links.add (shed_link);
+    child.links.add (new Link () { id = "aa", parent = true, tailnet_user = "j@x", account = "parent-justin",
+                                   peer_sign_key = ka.public_key, created = 1 });
+    child.links.add (new Link () { id = "bb", parent = true, tailnet_user = "j@x", account = "parent-justin-2",
+                                   peer_sign_key = kb.public_key, created = 2 });
+
+    var caller = new Direct () { other = new MergeExchange (shed), uid = 1000 };
+    var collect = new Collect ();
+    var loop = new MainLoop ();
+    int sent = -1;
+    new MergeExchange (deck).start.begin (1000, "p1", caller, collect, 1000, (o, r) => {
+        try {
+            sent = new MergeExchange (deck).start.end (r);
+        } catch (GLib.Error e) {
+            error ("%s", e.message);
+        }
+        loop.quit ();
+    });
+    loop.run ();
+    assert_cmpint (sent, CompareOperator.EQ, 1);
+    assert_cmpstr (collect.via.id, CompareOperator.EQ, "aa");
+
+    // What the child does with it
+    var ops = new FakeOps ();
+    var merger = new AccountMerger (child, ops);
+    string result = "";
+    try {
+        result = attempt (merger, child.find ("aa"), parse_object (collect.text), "n-child", 1000);
+    } catch (GLib.Error e) {
+        error ("%s", e.message);
+    }
+    assert_cmpstr (result, CompareOperator.EQ, "ok parent-justin");
+    assert_cmpstr (child.find ("bb").account, CompareOperator.EQ, "parent-justin");
+
+    // The other computer refuses to sign for a link that is not its own, or an old record
+    var exchange = new MergeExchange (shed);
+    var ask = new Json.Object ();
+    ask.set_string_member ("op", "merge-sign");
+    var record = record_for (1000);
+    record.device = "n-child";
+    record.link_b = "zz";
+    ask.set_string_member ("record", record.to_text ());
+    try {
+        exchange.answer (1000, ask, 1000);
+        assert_not_reached ();
+    } catch (LinkError e) {
+        assert_true (e is LinkError.REFUSED);
+    }
+    record.link_b = "bb";
+    record.created = 1000 - 3600;
+    ask.set_string_member ("record", record.to_text ());
+    try {
+        exchange.answer (1000, ask, 1000);
+        assert_not_reached ();
+    } catch (LinkError e) {
+        assert_true (e is LinkError.REFUSED);
+    }
+    // Another account of that computer cannot be spoken for
+    record.created = 1000;
+    ask.set_string_member ("record", record.to_text ());
+    try {
+        exchange.answer (1001, ask, 1000);
+        assert_not_reached ();
+    } catch (LinkError e) {
+        assert_true (e is LinkError.REFUSED);
+    }
+}
+
+Store fresh_store () {
+    try {
+        return new Store (Path.build_filename (DirUtils.make_tmp ("merge-XXXXXX"), "links.json"));
+    } catch (FileError e) {
+        error ("%s", e.message);
+    }
+}
+
 int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/merge/merge", test_merge);
     Test.add_func ("/merge/refusals", test_refusals);
+    Test.add_func ("/merge/exchange", test_exchange);
     return Test.run ();
 }

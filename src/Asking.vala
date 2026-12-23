@@ -20,6 +20,7 @@ namespace Family {
         private HashTable<string, string> prompts = new HashTable<string, string> (str_hash, str_equal);
         private string my_device = "";
         private AiPolicy ai_policy = new AiPolicy ();
+        private AccountMerger merger;
 
         public Mailbox mailbox { get; private set; }
         public bool relaying { get; private set; }
@@ -34,6 +35,7 @@ namespace Family {
             this.web_filters = web_filters;
             this.time_keeper = time_keeper;
             this.app_blocks = app_blocks;
+            merger = new AccountMerger (store, new RealAccountOps ());
             courier = new Courier (tailnet, client);
             courier.received.connect ((envelope) => accept.begin (envelope));
             requests = new RequestStore (Path.build_filename (directory, "requests.json"));
@@ -146,6 +148,12 @@ namespace Family {
                 var type = str (message, "type");
                 if (link.parent && type == "answer") {
                     yield answered (link, str (message, "id"), message.get_boolean_member ("approve"));
+                } else if (link.parent && type == "merge-account") {
+                    // Two parent computers of one person agree to share one account here
+                    var kept = yield merger.apply (link, message, yield device (), now ());
+                    if (kept != "") {
+                        commit ();
+                    }
                 } else if (!link.parent && type == "request") {
                     received (link, Request.read (message.get_object_member ("request")));
                 } else if (!link.parent && type == "withdraw") {

@@ -593,7 +593,16 @@ namespace Family {
         /* Ends a parent's link: its account goes, and with the last one the lock on Tailscale. */
         [DBus (visible = false)]
         public async void drop_parent (Link link) throws GLib.Error {
-            yield RemoteAdmin.remove (link.account);
+            // One account may be shared by several parents' computers: it goes with the last of them
+            var shared = false;
+            foreach (var other in store.links) {
+                if (other != link && other.parent && other.account == link.account) {
+                    shared = true;
+                }
+            }
+            if (!shared) {
+                yield RemoteAdmin.remove (link.account);
+            }
             store.links.remove (link);
             commit ();
             asking.forget_link (link.id);

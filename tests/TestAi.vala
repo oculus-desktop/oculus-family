@@ -33,6 +33,25 @@ void test_nothing_allowed_by_default () {
     assert_true (policy.allows (1001, "ask"));
 }
 
+/* Installing a coding agent downloads and runs someone else's program, so it is a feature of its own: allowing the agent
+ * launcher does not allow it */
+void test_installing_agents_is_separate () {
+    var policy = fresh ();
+    try {
+        policy.write (1000, { "agents" });
+    } catch (GLib.Error e) {
+        assert_not_reached ();
+    }
+    assert_true (policy.allows (1000, "agents"));
+    assert_false (policy.allows (1000, "agent-installs"));
+    try {
+        assert_true (policy.allow (1000, "agent-installs"));
+    } catch (GLib.Error e) {
+        assert_not_reached ();
+    }
+    assert_true (policy.allows (1000, "agent-installs"));
+}
+
 void test_allow_each_feature () {
     var policy = fresh ();
     try {
@@ -99,6 +118,7 @@ public int main (string[] args) {
     Test.add_func ("/family-ai/unrestricted", test_unrestricted_until_supervised);
     Test.add_func ("/family-ai/default-off", test_nothing_allowed_by_default);
     Test.add_func ("/family-ai/allow", test_allow_each_feature);
+    Test.add_func ("/family-ai/installing-agents", test_installing_agents_is_separate);
     Test.add_func ("/family-ai/file", test_junk_and_release);
     Test.add_func ("/family-ai/blocks", test_blocks);
     return Test.run ();

@@ -490,6 +490,8 @@ namespace Family {
                     return _("AI agents");
                 case "cloud":
                     return _("AI providers on the internet");
+                case "agent-installs":
+                    return _("Installing coding agents");
                 default:
                     return _("Downloading AI models");
             }

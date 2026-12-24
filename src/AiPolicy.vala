@@ -11,7 +11,7 @@ namespace Family {
     public class AiPolicy : Object {
         public const string DIR = "/var/lib/oculus-family-ai";
         /* Chat and Ask in every app, creative apps (Drift, Atelier, Cabinet), agents, downloading models, and cloud providers */
-        public const string[] FEATURES = { "ask", "creative", "agents", "downloads", "cloud" };
+        public const string[] FEATURES = { "ask", "creative", "agents", "downloads", "cloud", "agent-installs" };
         public const string[] CREATIVE_APPS = {
             "com.oculusdesktop.Drift", "com.oculusdesktop.Atelier", "com.oculusdesktop.Cabinet"
         };

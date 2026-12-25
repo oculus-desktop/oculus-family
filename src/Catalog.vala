@@ -3,7 +3,7 @@ namespace Family {
     using OculusLink;
 
     public class CatalogEntry : Object {
-        private const string APPSTREAM = "/var/lib/flatpak/appstream";
+        public static string appstream_dir = "/var/lib/flatpak/appstream";
         /* Small enough to travel in a sealed message */
         private const size_t MAX_ICON = 20 * 1024;
 
@@ -20,7 +20,7 @@ namespace Family {
         public CatalogEntry (string remote, string app_ref, Mct.AppFilter? filter) {
             var parts = app_ref.split ("/");
             // An OCI remote keeps its catalog one level higher than an OSTree one
-            var directory = Path.build_filename (APPSTREAM, remote, parts[2]);
+            var directory = Path.build_filename (appstream_dir, remote, parts[2]);
             var active = Path.build_filename (directory, "active");
             if (FileUtils.test (active, FileTest.IS_DIR)) {
                 directory = active;

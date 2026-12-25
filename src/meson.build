@@ -11,25 +11,18 @@ executable(
     install: get_option('relay_only')
 )
 
+# The service itself but for Main.vala and the guard: also built into its test
+daemon_files = files('RemoteAdmin.vala', 'Lockdown.vala', 'Server.vala', 'Client.vala', 'WebFilters.vala',
+    'Policies.vala', 'Apps.vala', 'Monitor.vala', 'Courier.vala', 'TimeKeeper.vala', 'AppUsage.vala', 'AppBlocks.vala',
+    'Asking.vala', 'Catalog.vala', 'Daemon.vala', 'Ports.vala')
+
 if not get_option('relay_only')
     executable(
         'oculus-familyd',
         core_files,
-        'RemoteAdmin.vala',
-        'Lockdown.vala',
-        'Server.vala',
-        'Client.vala',
-        'WebFilters.vala',
-        'Policies.vala',
-        'Apps.vala',
-        'Monitor.vala',
-        'Courier.vala',
-        'TimeKeeper.vala', 'AppUsage.vala',
-        'AppBlocks.vala',
+        daemon_files,
+        'Main.vala',
         'app-guard.c',
-        'Asking.vala',
-        'Catalog.vala',
-        'Daemon.vala', 'Ports.vala',
         include_directories: include_directories('.'),
         dependencies: core_deps + [
             dependency('gio-unix-2.0'),

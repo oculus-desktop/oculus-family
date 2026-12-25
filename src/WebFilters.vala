@@ -3,7 +3,7 @@ namespace Family {
     using OculusLink;
 
     public class WebFilters : Object {
-        private const string CACHE_DIR = "/var/cache/malcontent-webd";
+        public static string cache_dir = "/var/cache/malcontent-webd";
 
         private DBusConnection bus;
         private Mct.Manager manager;
@@ -21,7 +21,7 @@ namespace Family {
 
         private bool in_list (string url, string domain) {
             try {
-                var file = new MappedFile (Path.build_filename (CACHE_DIR, SiteRules.cache_name (url)), false);
+                var file = new MappedFile (Path.build_filename (cache_dir, SiteRules.cache_name (url)), false);
                 return SiteRules.list_contains (file.get_contents (), file.get_length (), domain);
             } catch (FileError e) {
                 return false;

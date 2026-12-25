@@ -5,8 +5,9 @@ namespace Family {
     using OculusLink;
 
     public class Lockdown : Object {
-        public const string MARKER = "/etc/oculus/family-managed";
-        public const string RULES = "/etc/polkit-1/rules.d/47-oculus-family.rules";
+        /* Not constants so that tests can write elsewhere */
+        public static string marker = "/etc/oculus/family-managed";
+        public static string rules_path = "/etc/polkit-1/rules.d/47-oculus-family.rules";
 
         private Tailnet tailnet;
 
@@ -100,12 +101,12 @@ polkit.addRule(function(action, subject) {
             var rules = RULES_TEXT + no_keep_rule (supervised) + update_rule (supervised);
             try {
                 if (managed) {
-                    DirUtils.create_with_parents (Path.get_dirname (MARKER), 0755);
-                    write_if_changed (MARKER, "A parent manages this computer (oculus-familyd).\n", 0644);
-                    write_if_changed (RULES, rules, 0644);
+                    DirUtils.create_with_parents (Path.get_dirname (marker), 0755);
+                    write_if_changed (marker, "A parent manages this computer (oculus-familyd).\n", 0644);
+                    write_if_changed (rules_path, rules, 0644);
                 } else {
-                    FileUtils.unlink (MARKER);
-                    FileUtils.unlink (RULES);
+                    FileUtils.unlink (marker);
+                    FileUtils.unlink (rules_path);
                 }
             } catch (GLib.Error e) {
                 critical ("Could not change the lock on Tailscale: %s", e.message);

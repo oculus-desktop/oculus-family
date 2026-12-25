@@ -5,7 +5,15 @@ namespace Family {
 
     [DBus (name = "com.oculusdesktop.Family1")]
     public class Daemon : Object {
-        private const string STATE_DIR = "/var/lib/oculus-family";
+        public const string STATE_DIR = "/var/lib/oculus-family";
+
+        /* Where the links and everything else the service keeps go */
+        [DBus (visible = false)]
+        public string state_dir { get; construct; }
+
+        public Daemon (string state_dir = STATE_DIR) {
+            Object (state_dir: state_dir);
+        }
 
         /* Something in GetState () changed */
         public signal void changed ();
@@ -40,15 +48,15 @@ namespace Family {
         public async void start (DBusConnection connection) throws GLib.Error {
             bus = connection;
             authority = yield Polkit.Authority.get_async ();
-            DirUtils.create_with_parents (STATE_DIR, 0700);
-            store = new Store (Path.build_filename (STATE_DIR, "links.json"));
+            DirUtils.create_with_parents (state_dir, 0700);
+            store = new Store (Path.build_filename (state_dir, "links.json"));
             store.load ();
             server = new Server (this, tailnet);
             lockdown = new Lockdown (tailnet);
             web_filters = new WebFilters (connection);
-            app_usage = new AppUsage (STATE_DIR);
-            activity = new ActivityLog (STATE_DIR);
-            time_keeper = new TimeKeeper (connection, STATE_DIR);
+            app_usage = new AppUsage (state_dir);
+            activity = new ActivityLog (state_dir);
+            time_keeper = new TimeKeeper (connection, state_dir);
             time_keeper.used.connect ((uid, seconds, limited) => {
                 // Accounts somebody supervises, not everybody's
                 if (limited || asking.supervises ((int) uid)) {
@@ -62,7 +70,7 @@ namespace Family {
             app_blocks.start (regular_users ());
             filter_watch = new Mct.Manager (connection);
             filter_watch.app_filter_changed.connect (() => app_blocks.apply.begin (regular_users ()));
-            asking = new Asking (store, tailnet, client, connection, web_filters, time_keeper, app_blocks, STATE_DIR);
+            asking = new Asking (store, tailnet, client, connection, web_filters, time_keeper, app_blocks, state_dir);
             asking.changed.connect (() => requests_changed ());
             yield lockdown.apply (store.managed (), supervised_users ());
             yield update_listener ();
@@ -165,7 +173,7 @@ namespace Family {
 
         /* ---- Who is asking ---- */
 
-        private async int caller_uid (BusName sender) throws GLib.Error {
+        protected virtual async int caller_uid (BusName sender) throws GLib.Error {
             var reply = yield bus.call ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
                                         "GetConnectionUnixUser", new Variant ("(s)", sender), new VariantType ("(u)"),
                                         DBusCallFlags.NONE, -1);
@@ -747,12 +755,12 @@ namespace Family {
         }
 
         /* The last answer about a linked computer's account, for when it can't be reached */
-        private static string cache_path (string link_id, string user) throws LinkError {
+        private string cache_path (string link_id, string user) throws LinkError {
             // Both names came from the other computer
             if (!Regex.match_simple ("^[0-9a-f]+$", link_id) || !Regex.match_simple ("^[a-z_][a-z0-9_.-]*$", user)) {
                 throw new LinkError.INVALID ("Bad name");
             }
-            return Path.build_filename (STATE_DIR, "policy-%s-%s.json".printf (link_id, user));
+            return Path.build_filename (state_dir, "policy-%s-%s.json".printf (link_id, user));
         }
 
         private static string with_state (Json.Object reply, bool offline, int64 fetched) {
@@ -1289,45 +1297,6 @@ namespace Family {
             changed ();
             yield update_listener ();
         }
-    }
-
-    /* The object is there before the name, so that a call that activated the service finds it. */
-    private static async void serve (MainLoop loop) throws GLib.Error {
-        var connection = yield Bus.get (BusType.SYSTEM);
-        var daemon = new Daemon ();
-        yield daemon.start (connection);
-        connection.register_object ("/com/oculusdesktop/Family1", daemon);
-        Bus.own_name_on_connection (connection, "com.oculusdesktop.Family1", BusNameOwnerFlags.NONE, null, () => {
-            critical ("Could not own the bus name");
-            loop.quit ();
-        });
-        serving = daemon;
-    }
-
-    private static Daemon? serving = null;
-
-    public static int main (string[] args) {
-        Intl.setlocale (LocaleCategory.ALL, "");
-        Intl.bindtextdomain (GETTEXT_PACKAGE, LOCALEDIR);
-        Intl.textdomain (GETTEXT_PACKAGE);
-        if (Sodium.init () < 0) {
-            critical ("libsodium did not start");
-            return 1;
-        }
-
-        var loop = new MainLoop ();
-        var status = 0;
-        serve.begin (loop, (obj, res) => {
-            try {
-                serve.end (res);
-            } catch (GLib.Error e) {
-                critical ("Could not start: %s", e.message);
-                status = 1;
-                loop.quit ();
-            }
-        });
-        loop.run ();
-        return status;
     }
 
     /* A call to the paired computer through oculus-pairingd, which signs it with the pairing's key */

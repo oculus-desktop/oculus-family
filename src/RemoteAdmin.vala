@@ -4,7 +4,10 @@ namespace Family.RemoteAdmin {
     using OculusLink;
 
     public const string GROUP = "oculus-remote-admin";
-    private const string ACCOUNTS_DIR = "/var/lib/AccountsService/users";
+    /* Variables so that tests can point them at a folder of their own */
+    public unowned string accounts_dir = "/var/lib/AccountsService/users";
+    public unowned string merged_dir = "/var/lib/oculus-family/merged";
+    public unowned string homed_dir = "/var/lib/systemd/home";
 
     private async string run (string[] command, string? input = null) throws GLib.Error {
         var flags = SubprocessFlags.STDOUT_PIPE | SubprocessFlags.STDERR_PIPE;
@@ -68,8 +71,8 @@ namespace Family.RemoteAdmin {
         var display = person.replace (":", " ").replace (",", " ").replace ("\n", " ").strip ();
 
         // Before the account exists, so the login screen and Users settings never list it
-        var entry = Path.build_filename (ACCOUNTS_DIR, account);
-        DirUtils.create_with_parents (ACCOUNTS_DIR, 0700);
+        var entry = Path.build_filename (accounts_dir, account);
+        DirUtils.create_with_parents (accounts_dir, 0700);
         FileUtils.set_contents_full (entry, "[User]\nSystemAccount=true\n", -1, FileSetContentsFlags.CONSISTENT, 0600);
 
         yield run ({ "useradd", "--create-home", "--shell", "/bin/bash", "--groups", "wheel," + GROUP,
@@ -108,11 +111,9 @@ namespace Family.RemoteAdmin {
         try {
             yield run ({ "userdel", "--remove", "--force", account });
         } finally {
-            FileUtils.unlink (Path.build_filename (ACCOUNTS_DIR, account));
+            FileUtils.unlink (Path.build_filename (accounts_dir, account));
         }
     }
-
-    public const string MERGED_DIR = "/var/lib/oculus-family/merged";
 
     /* Two parent accounts of one person become one: `drop`'s sign-in keys are added to `keep`, and its home folder is
      * moved aside (not deleted) before it is removed. */
@@ -153,15 +154,15 @@ namespace Family.RemoteAdmin {
         } catch (GLib.Error e) {
             // Not signed in
         }
-        DirUtils.create_with_parents (MERGED_DIR, 0700);
-        var moved = Path.build_filename (MERGED_DIR, "%s-%lld".printf (drop, new DateTime.now_utc ().to_unix ()));
+        DirUtils.create_with_parents (merged_dir, 0700);
+        var moved = Path.build_filename (merged_dir, "%s-%lld".printf (drop, new DateTime.now_utc ().to_unix ()));
         if (FileUtils.test (home, FileTest.IS_DIR)) {
             yield run ({ "mv", "--", home, moved });
         }
         try {
             yield run ({ "userdel", "--force", drop });
         } finally {
-            FileUtils.unlink (Path.build_filename (ACCOUNTS_DIR, drop));
+            FileUtils.unlink (Path.build_filename (accounts_dir, drop));
         }
         message ("Merged %s into %s; its home is in %s", drop, keep, moved);
     }
@@ -172,7 +173,7 @@ namespace Family.RemoteAdmin {
         if (!("wheel" in groups)) {
             return;
         }
-        if (FileUtils.test ("/var/lib/systemd/home/%s.identity".printf (user), FileTest.EXISTS)) {
+        if (FileUtils.test (Path.build_filename (homed_dir, "%s.identity".printf (user)), FileTest.EXISTS)) {
             yield run ({ "/usr/libexec/oculus-set-homed-admin", user, "standard" });
         } else {
             yield run ({ "gpasswd", "--delete", user, "wheel" });

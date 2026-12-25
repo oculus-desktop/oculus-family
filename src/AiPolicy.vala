@@ -17,10 +17,13 @@ namespace Family {
         };
         public const string AGENT_PROGRAM = "/usr/bin/oculus-agent";
 
+        /* What `new AiPolicy ()` uses; a test points it at a folder of its own */
+        public static string default_dir = DIR;
+
         public string dir { get; construct; }
 
-        public AiPolicy (string dir = DIR) {
-            Object (dir: dir);
+        public AiPolicy (string? dir = null) {
+            Object (dir: dir ?? default_dir);
         }
 
         public string path (uint uid) {

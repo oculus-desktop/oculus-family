@@ -1,6 +1,9 @@
 using Family;
 using OculusLink;
 
+[CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
+extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
+
 void test_signatures () {
     var keys = KeyPair.signing ();
     var other = KeyPair.signing ();
@@ -229,7 +232,7 @@ void test_week () {
 
         // Kept over a restart
         week = new Family.Week (directory);
-        assert (week.on (1002, new DateTime.local (2026, 12, 14, 12, 0, 0)) == null);
+        assert_null (week.on (1002, new DateTime.local (2026, 12, 14, 12, 0, 0)));
 
         // 2026-12-17 is a Thursday: every day from there to the Monday differs
         uint[] starts = { 25200, 25200, 32400, 32400, 25200 };
@@ -237,17 +240,18 @@ void test_week () {
         uint[] daily = { 3600, 3600, 10800, 10800, 3600 };
         for (var i = 0; i < starts.length; i++) {
             var day = week.on (1001, new DateTime.local (2026, 12, 17 + i, 12, 0, 0));
-            assert (day.scheduled && day.budgeted);
-            assert (day.start == starts[i]);
-            assert (day.end == ends[i]);
-            assert (day.daily == daily[i]);
+            assert_true (day.scheduled);
+            assert_true (day.budgeted);
+            assert_true (day.start == starts[i]);
+            assert_true (day.end == ends[i]);
+            assert_true (day.daily == daily[i]);
         }
 
         // A Friday whose weekend end is before the school morning keeps its own end
         week.set_plan (1001, Variant.parse (new VariantType ("a{sv}"),
             "{'Scheduled': <true>, 'Budgeted': <false>, 'Weekdays': <(uint32 50000, uint32 72000, uint32 0)>, " +
             "'Weekend': <(uint32 1000, uint32 40000, uint32 0)>}"));
-        assert (week.on (1001, new DateTime.local (2026, 12, 18, 12, 0, 0)).end == 72000);
+        assert_cmpuint (week.on (1001, new DateTime.local (2026, 12, 18, 12, 0, 0)).end, CompareOperator.EQ, 72000);
 
         foreach (unowned var bad in new string[] {
             "{'Scheduled': <true>}",
@@ -258,12 +262,12 @@ void test_week () {
                 week.set_plan (1001, Variant.parse (new VariantType ("a{sv}"), bad));
                 assert_not_reached ();
             } catch (GLib.Error e) {
-                assert (e is IOError.INVALID_ARGUMENT);
+                assert_true (e is IOError.INVALID_ARGUMENT);
             }
         }
 
         week.set_plan (1001, Family.Week.none ());
-        assert (week.accounts ().length == 0);
+        assert_cmpint (week.accounts ().length, CompareOperator.EQ, 0);
         FileUtils.remove (Path.build_filename (directory, "weekends.json"));
         DirUtils.remove (directory);
     } catch (GLib.Error e) {
@@ -295,23 +299,23 @@ void test_activity () {
         var directory = DirUtils.make_tmp ("family-activity-XXXXXX");
         var log = new Family.ActivityLog (directory);
         var now = new DateTime.now_utc ().to_unix ();
-        assert (log.recording (1001));
+        assert_true (log.recording (1001));
 
-        assert (log.add (1001, report ("video", "https://youtu.be/a", "Rockets", "k1"), now));
+        assert_true (log.add (1001, report ("video", "https://youtu.be/a", "Rockets", "k1"), now));
         var more = report ("video", "https://youtu.be/a", "Rockets", "k1");
         more["seconds"] = new Variant.uint32 (90);
-        assert (log.add (1001, more, now + 100));
-        assert (events_of (log, 1001).get_length () == 1);
+        assert_true (log.add (1001, more, now + 100));
+        assert_cmpuint (events_of (log, 1001).get_length (), CompareOperator.EQ, 1);
         var first = events_of (log, 1001).get_object_element (0);
-        assert (first.get_int_member ("seconds") == 90);
-        assert (first.get_int_member ("time") == now);
+        assert_cmpint64 (first.get_int_member ("seconds"), CompareOperator.EQ, 90);
+        assert_true (first.get_int_member ("time") == now);
 
         // A file goes by name only, and apps and folders are not the parent's to see
-        assert (log.add (1001, report ("file", "file:///home/kid/secret/plan.txt", "plan.txt"), now));
-        assert (!log.add (1001, report ("folder", "file:///home/kid", "kid"), now));
-        assert (!log.add (1001, report ("application", "application://x.desktop", "X"), now));
-        assert (events_of (log, 1001).get_object_element (0).get_string_member ("url") == "");
-        assert (events_of (log, 1002).get_length () == 0);
+        assert_true (log.add (1001, report ("file", "file:///home/kid/secret/plan.txt", "plan.txt"), now));
+        assert_false (log.add (1001, report ("folder", "file:///home/kid", "kid"), now));
+        assert_false (log.add (1001, report ("application", "application://x.desktop", "X"), now));
+        assert_cmpstr (events_of (log, 1001).get_object_element (0).get_string_member ("url"), CompareOperator.EQ, "");
+        assert_cmpuint (events_of (log, 1002).get_length (), CompareOperator.EQ, 0);
 
         // Only so many in a minute
         var kept = 0;
@@ -320,19 +324,19 @@ void test_activity () {
                 kept++;
             }
         }
-        assert (kept == 120);
-        assert (events_of (log, 1001).get_object_element (0).get_string_member ("title") == "x y");
+        assert_cmpint (kept, CompareOperator.EQ, 120);
+        assert_cmpstr (events_of (log, 1001).get_object_element (0).get_string_member ("title"), CompareOperator.EQ, "x y");
 
         // Off keeps what there was and takes nothing more, also after a restart
         log.set_recording (1001, false);
         log = new Family.ActivityLog (directory);
-        assert (!log.recording (1001));
-        assert (!log.add (1001, report ("webpage", "https://example.org/off", "off"), now + 2000));
-        assert (events_of (log, 1001).get_length () == 122);
+        assert_false (log.recording (1001));
+        assert_false (log.add (1001, report ("webpage", "https://example.org/off", "off"), now + 2000));
+        assert_cmpuint (events_of (log, 1001).get_length (), CompareOperator.EQ, 122);
 
         log.forget (1001);
-        assert (log.recording (1001));
-        assert (events_of (log, 1001).get_length () == 0);
+        assert_true (log.recording (1001));
+        assert_cmpuint (events_of (log, 1001).get_length (), CompareOperator.EQ, 0);
         FileUtils.remove (Path.build_filename (directory, "activity.json"));
         DirUtils.remove (directory);
     } catch (GLib.Error e) {
@@ -343,18 +347,18 @@ void test_activity () {
 void test_access_host_steps () {
     var lines = Family.Access.lines ("""{"digest":"x","units":["x.service"],"extensions":["a.b.c"],
         "shares-folders":true,"changed":{"units":"changed"}}""");
-    assert (lines.length == 3);
-    assert (lines[0] == "Changed: Turns system services on and off: x.service");
-    assert (lines[2] == "Makes folders you choose available to the app");
+    assert_cmpint (lines.length, CompareOperator.EQ, 3);
+    assert_cmpstr (lines[0], CompareOperator.EQ, "Changed: Turns system services on and off: x.service");
+    assert_cmpstr (lines[2], CompareOperator.EQ, "Makes folders you choose available to the app");
 }
 
 void test_access_system_software () {
     var lines = Family.Access.lines ("""{"digest":"x","readable":["{app.extra}"],"sysexts":["example_tool"],
         "owned-folders":["/var/lib/example-tool"],"changed":{"sysexts":"changed","owned-folders":"new"}}""");
-    assert (lines.length == 3);
-    assert (lines[0] == "Can read files in the parts of the app it downloaded");
-    assert (lines[1] == "Changed: Adds software to the computer for everyone who uses it: example_tool");
-    assert (lines[2] == "New: Keeps its own files on the computer, for all users: /var/lib/example-tool");
+    assert_cmpint (lines.length, CompareOperator.EQ, 3);
+    assert_cmpstr (lines[0], CompareOperator.EQ, "Can read files in the parts of the app it downloaded");
+    assert_cmpstr (lines[1], CompareOperator.EQ, "Changed: Adds software to the computer for everyone who uses it: example_tool");
+    assert_cmpstr (lines[2], CompareOperator.EQ, "New: Keeps its own files on the computer, for all users: /var/lib/example-tool");
 }
 
 void test_access_hardware () {
@@ -363,15 +367,15 @@ void test_access_hardware () {
         "hid":["1209:0001","1209:0002"],"usb":[],"buses":["smbus"],"changed":"new"}],
         "services":[{"name":"m","system":true,"home":"none","network":false,"activation":["persistent"],"listen":[],
         "session-audio":true,"paths":["/etc/x:ro","/var/lib/y:rw"],"capabilities":["CAP_NET_ADMIN"]}]}""");
-    assert (lines.length == 2);
-    assert (lines[0].has_prefix ("New: Uses hardware directly (Control the lights): 2 models"));
-    assert (lines[0].contains ("system management bus"));
-    assert (lines[1].contains ("microphone"));
-    assert (lines[1].contains ("can read files in /etc/x · can change files in /var/lib/y"));
-    assert (lines[1].contains ("CAP_NET_ADMIN"));
+    assert_cmpint (lines.length, CompareOperator.EQ, 2);
+    assert_true (lines[0].has_prefix ("New: Uses hardware directly (Control the lights): 2 models"));
+    assert_true (lines[0].contains ("system management bus"));
+    assert_true (lines[1].contains ("microphone"));
+    assert_true (lines[1].contains ("can read files in /etc/x · can change files in /var/lib/y"));
+    assert_true (lines[1].contains ("CAP_NET_ADMIN"));
 
     var long_facts = """{"devices":[{"description":"a","translations":{"de":"b"}}]}""";
-    assert (!Family.Access.untranslated (long_facts).contains ("translations"));
+    assert_false (Family.Access.untranslated (long_facts).contains ("translations"));
 }
 
 void test_access () {
@@ -379,32 +383,32 @@ void test_access () {
         "policies":[{"description":"Take snapshots","auth":"yes"}],
         "services":[{"name":"m","system":false,"home":"none","network":true,"activation":["dbus","timer"],
         "listen":[]}]}""".printf (string.nfill (64, 'a'));
-    assert (Family.Access.digest (facts) == string.nfill (64, 'a'));
-    assert (Family.Access.summary (facts) == "runs as administrator");
+    assert_true (Family.Access.digest (facts) == string.nfill (64, 'a'));
+    assert_cmpstr (Family.Access.summary (facts), CompareOperator.EQ, "runs as administrator");
     var lines = Family.Access.lines (facts);
-    assert (lines.length == 4);
-    assert (lines[0] == "Runs its own program with more access than an app has");
-    assert (lines[3].contains ("uses the network"));
+    assert_cmpint (lines.length, CompareOperator.EQ, 4);
+    assert_cmpstr (lines[0], CompareOperator.EQ, "Runs its own program with more access than an app has");
+    assert_true (lines[3].contains ("uses the network"));
 
     // In the reader's language where the app has it
     var translated = facts.replace ("\"auth\":\"yes\"",
                                     "\"auth\":\"yes\",\"translations\":{\"de\":\"Sichern\"}");
     Environment.set_variable ("LANGUAGE", "de", true);
-    assert (Family.Access.lines (translated)[2] == "Sichern");
-    assert (Family.Access.lines (Family.Access.untranslated (translated))[2] == "Take snapshots");
+    assert_cmpstr (Family.Access.lines (translated)[2], CompareOperator.EQ, "Sichern");
+    assert_cmpstr (Family.Access.lines (Family.Access.untranslated (translated))[2], CompareOperator.EQ, "Take snapshots");
     Environment.set_variable ("LANGUAGE", "en", true);
-    assert (Family.Access.lines (translated)[2] == "Take snapshots");
+    assert_cmpstr (Family.Access.lines (translated)[2], CompareOperator.EQ, "Take snapshots");
 
     // What cannot be listed is said, never dropped
-    assert (Family.Access.lines (Family.Access.UNLISTED).length == 1);
-    assert (Family.Access.digest (Family.Access.UNLISTED) == "");
-    assert (Family.Access.lines ("").length == 0);
-    assert (Family.Access.summary ("") == "");
+    assert_cmpint (Family.Access.lines (Family.Access.UNLISTED).length, CompareOperator.EQ, 1);
+    assert_cmpstr (Family.Access.digest (Family.Access.UNLISTED), CompareOperator.EQ, "");
+    assert_cmpint (Family.Access.lines ("").length, CompareOperator.EQ, 0);
+    assert_cmpstr (Family.Access.summary (""), CompareOperator.EQ, "");
 
     var request = new Family.Request () { id = "a", access = facts };
     var builder = new Json.Builder ();
     request.write (builder);
-    assert (Family.Request.read (builder.get_root ().get_object ()).access == facts);
+    assert_true (Family.Request.read (builder.get_root ().get_object ()).access == facts);
 }
 
 int main (string[] args) {

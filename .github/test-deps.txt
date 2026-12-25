@@ -1,0 +1,2 @@
+# Also in the package spec once it is tagged with this dependency
+pkgconfig(oculus-link-1)

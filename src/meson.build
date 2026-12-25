@@ -54,7 +54,7 @@ if not get_option('relay_only')
             dependency('gtk4'),
             valac.find_library('posix'),
             dependency('granite-7', version: '>=7.0'),
-            link.get_variable('oculuslink_dep'),
+            dependency('oculus-link-1'),
         ],
         vala_args: ['--vapidir', meson.project_source_root() / 'vapi', '--pkg', 'config'],
         install: true,

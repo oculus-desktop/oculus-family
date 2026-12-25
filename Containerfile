@@ -3,6 +3,12 @@
 FROM registry.fedoraproject.org/fedora:45 AS build
 RUN dnf -y install gcc meson vala gettext libsodium-devel libxcrypt-devel libgee-devel glib2-devel \
       json-glib-devel libsoup3-devel
+# oculus-link (shared with oculus-pairing). Built here: the Oculus RPM repo has no arm64 packages.
+ADD https://github.com/oculus-desktop/oculus-link/archive/refs/tags/27.0-1.tar.gz /tmp/oculus-link.tar.gz
+RUN mkdir /tmp/link && tar -xzf /tmp/oculus-link.tar.gz -C /tmp/link --strip-components=1 \
+      && meson setup /tmp/link-build /tmp/link --prefix=/usr --libdir=lib64 \
+      && meson install -C /tmp/link-build \
+      && DESTDIR=/out meson install -C /tmp/link-build --no-rebuild --tags runtime
 COPY . /src
 RUN meson setup /tmp/build /src --prefix=/usr -Drelay_only=true \
       && meson test -C /tmp/build --print-errorlogs \
@@ -14,6 +20,7 @@ RUN printf '[tailscale-stable]\nname=Tailscale stable\nbaseurl=https://pkgs.tail
       && microdnf -y install --setopt=install_weak_deps=False glib2 json-glib libgee libsodium libxcrypt libsoup3 tailscale \
       && microdnf clean all \
       && install -d -o 65532 -g 65532 -m 0700 /var/lib/oculus-family-relay
+COPY --from=build /out/usr/lib64/liboculuslink.so.1* /usr/lib64/
 COPY --from=build /out/usr/bin/oculus-family-relay /usr/bin/
 COPY --from=build /src/LICENSE /usr/share/licenses/oculus-family-relay/
 LABEL org.opencontainers.image.title="Oculus family relay" \

@@ -17,10 +17,7 @@ add_project_arguments(
     '-DDATADIR="@0@"'.format(datadir),
     language: 'c'
 )
-link = subproject('oculus-link')
 add_project_arguments('--vapidir', meson.current_source_dir() / 'vapi', language: 'vala')
-link_vapidirs = link.get_variable('oculuslink_vapidir')
-add_project_arguments('--vapidir', link_vapidirs[0], '--vapidir', link_vapidirs[1], '--pkg', 'oculus-link-1', language: 'vala')
 
 valac = meson.get_compiler('vala')
 core_deps = [
@@ -31,8 +28,9 @@ core_deps = [
     # Vala has no bindings for these two: the C compiler's view of them here, and vapi/oculus-sodium.vapi
     meson.get_compiler('c').find_library('sodium', has_headers: 'sodium.h'),
     meson.get_compiler('c').find_library('crypt', has_headers: 'crypt.h'),
-    valac.find_library('oculus-sodium', dirs: link.get_variable('oculuslink_vapidir')[1], has_headers: []),
-    link.get_variable('oculuslink_dep'),
+    valac.find_library('oculus-sodium', has_headers: []),
+    # Signing, envelopes and the HTTP client, shared with oculus-pairing
+    dependency('oculus-link-1'),
 ]
 
 if not get_option('relay_only')

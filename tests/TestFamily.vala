@@ -44,7 +44,7 @@ void test_replays () {
 
 void test_store () {
     try {
-        var dir = DirUtils.make_tmp ("family-XXXXXX");
+        var dir = scratch;
         var path = Path.build_filename (dir, "links.json");
         var store = new Store (path);
         store.load ();
@@ -150,7 +150,7 @@ void test_mail () {
         }
         assert_true (refused);
 
-        var dir = DirUtils.make_tmp ("family-XXXXXX");
+        var dir = scratch;
         var box = new Mailbox (Path.build_filename (dir, "mailbox.json"));
         box.put (envelope, "node-child", 1000);
         box.put (envelope, "node-child", 1000);
@@ -223,7 +223,7 @@ void test_android_apps () {
 
 void test_week () {
     try {
-        var directory = DirUtils.make_tmp ("family-week-XXXXXX");
+        var directory = scratch;
         var week = new Family.Week (directory);
         // School days 7:00 to 20:00 with an hour, weekends 9:00 to 22:00 with three
         week.set_plan (1001, Variant.parse (new VariantType ("a{sv}"),
@@ -296,7 +296,7 @@ private Json.Array events_of (Family.ActivityLog log, uint uid) {
 
 void test_activity () {
     try {
-        var directory = DirUtils.make_tmp ("family-activity-XXXXXX");
+        var directory = scratch;
         var log = new Family.ActivityLog (directory);
         var now = new DateTime.now_utc ().to_unix ();
         assert_true (log.recording (1001));
@@ -413,21 +413,23 @@ void test_access () {
 
 int main (string[] args) {
     Test.init (ref args);
+    var suite = new TestSuite ("family");
     Sodium.init ();
-    Test.add_func ("/family/signatures", test_signatures);
-    Test.add_func ("/family/replays", test_replays);
-    Test.add_func ("/family/store", test_store);
-    Test.add_func ("/family/sites", test_sites);
-    Test.add_func ("/family/revision", test_revision);
-    Test.add_func ("/family/mail", test_mail);
-    Test.add_func ("/family/requests", test_requests);
-    Test.add_func ("/family/request-warning", test_request_warning);
-    Test.add_func ("/family/android-apps", test_android_apps);
-    Test.add_func ("/family/week", test_week);
-    Test.add_func ("/family/activity", test_activity);
-    Test.add_func ("/family/access-host-steps", test_access_host_steps);
-    Test.add_func ("/family/access-system-software", test_access_system_software);
-    Test.add_func ("/family/access-hardware", test_access_hardware);
-    Test.add_func ("/family/access", test_access);
+    suite.add (new TestCase ("signatures", scratch_up, test_signatures, scratch_down));
+    suite.add (new TestCase ("replays", scratch_up, test_replays, scratch_down));
+    suite.add (new TestCase ("store", scratch_up, test_store, scratch_down));
+    suite.add (new TestCase ("sites", scratch_up, test_sites, scratch_down));
+    suite.add (new TestCase ("revision", scratch_up, test_revision, scratch_down));
+    suite.add (new TestCase ("mail", scratch_up, test_mail, scratch_down));
+    suite.add (new TestCase ("requests", scratch_up, test_requests, scratch_down));
+    suite.add (new TestCase ("request-warning", scratch_up, test_request_warning, scratch_down));
+    suite.add (new TestCase ("android-apps", scratch_up, test_android_apps, scratch_down));
+    suite.add (new TestCase ("week", scratch_up, test_week, scratch_down));
+    suite.add (new TestCase ("activity", scratch_up, test_activity, scratch_down));
+    suite.add (new TestCase ("access-host-steps", scratch_up, test_access_host_steps, scratch_down));
+    suite.add (new TestCase ("access-system-software", scratch_up, test_access_system_software, scratch_down));
+    suite.add (new TestCase ("access-hardware", scratch_up, test_access_hardware, scratch_down));
+    suite.add (new TestCase ("access", scratch_up, test_access, scratch_down));
+    TestSuite.get_root ().add_suite ((owned) suite);
     return Test.run ();
 }

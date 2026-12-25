@@ -1,6 +1,6 @@
-test('family', executable('test-family', core_files, 'TestFamily.vala', dependencies: core_deps + [valac.find_library('posix')]))
-test('family-ai', executable('test-family-ai', core_files, 'TestAi.vala', dependencies: core_deps + [valac.find_library('posix')]))
-test('family-merge', executable('test-family-merge', core_files, 'TestMerge.vala', dependencies: core_deps + [valac.find_library('posix')]))
+test('family', executable('test-family', core_files, 'TestFamily.vala', 'Scratch.vala', dependencies: core_deps + [valac.find_library('posix')]))
+test('family-ai', executable('test-family-ai', core_files, 'TestAi.vala', 'Scratch.vala', dependencies: core_deps + [valac.find_library('posix')]))
+test('family-merge', executable('test-family-merge', core_files, 'TestMerge.vala', 'Scratch.vala', dependencies: core_deps + [valac.find_library('posix')]))
 
 # The relay's container has none of the service's libraries
 if not get_option('relay_only')
@@ -9,7 +9,7 @@ if not get_option('relay_only')
         'test-family-daemon',
         core_files,
         daemon_files,
-        'TestDaemon.vala', 'FakeWorld.vala', 'fake-guard.c', 'fake-users.c',
+        'TestDaemon.vala', 'FakeWorld.vala', 'Scratch.vala', 'fake-guard.c', 'fake-users.c',
         include_directories: include_directories('../src'),
         dependencies: core_deps + [
             dependency('gio-unix-2.0'),

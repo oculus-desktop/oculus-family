@@ -2,11 +2,7 @@ using Family;
 using OculusLink;
 
 AiPolicy fresh () {
-    try {
-        return new AiPolicy (Path.build_filename (DirUtils.make_tmp ("family-ai-XXXXXX"), "ai"));
-    } catch (FileError e) {
-        assert_not_reached ();
-    }
+    return new AiPolicy (Path.build_filename (scratch, "ai"));
 }
 
 void test_unrestricted_until_supervised () {
@@ -115,11 +111,13 @@ void test_blocks () {
 
 public int main (string[] args) {
     Test.init (ref args);
-    Test.add_func ("/family-ai/unrestricted", test_unrestricted_until_supervised);
-    Test.add_func ("/family-ai/default-off", test_nothing_allowed_by_default);
-    Test.add_func ("/family-ai/allow", test_allow_each_feature);
-    Test.add_func ("/family-ai/installing-agents", test_installing_agents_is_separate);
-    Test.add_func ("/family-ai/file", test_junk_and_release);
-    Test.add_func ("/family-ai/blocks", test_blocks);
+    var suite = new TestSuite ("family-ai");
+    suite.add (new TestCase ("unrestricted", scratch_up, test_unrestricted_until_supervised, scratch_down));
+    suite.add (new TestCase ("default-off", scratch_up, test_nothing_allowed_by_default, scratch_down));
+    suite.add (new TestCase ("allow", scratch_up, test_allow_each_feature, scratch_down));
+    suite.add (new TestCase ("installing-agents", scratch_up, test_installing_agents_is_separate, scratch_down));
+    suite.add (new TestCase ("file", scratch_up, test_junk_and_release, scratch_down));
+    suite.add (new TestCase ("blocks", scratch_up, test_blocks, scratch_down));
+    TestSuite.get_root ().add_suite ((owned) suite);
     return Test.run ();
 }

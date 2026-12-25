@@ -9,12 +9,7 @@ class FakeOps : Object, AccountOps {
 }
 
 Store fresh (out Link a, out Link b, out KeyPair ka, out KeyPair kb) {
-    Store store;
-    try {
-        store = new Store (Path.build_filename (DirUtils.make_tmp ("merge-XXXXXX"), "links.json"));
-    } catch (FileError e) {
-        error ("%s", e.message);
-    }
+    var store = new Store (Path.build_filename (scratch, "links.json"));
     ka = KeyPair.signing ();
     kb = KeyPair.signing ();
     a = new Link () { id = "aa", parent = true, device_id = "n-deck", tailnet_user = "j@x", account = "parent-justin",
@@ -222,17 +217,16 @@ void test_exchange () {
 }
 
 Store fresh_store () {
-    try {
-        return new Store (Path.build_filename (DirUtils.make_tmp ("merge-XXXXXX"), "links.json"));
-    } catch (FileError e) {
-        error ("%s", e.message);
-    }
+    // Beside the first store's, not over it
+    return new Store (Path.build_filename (scratch, "other-links.json"));
 }
 
 int main (string[] args) {
     Test.init (ref args);
-    Test.add_func ("/merge/merge", test_merge);
-    Test.add_func ("/merge/refusals", test_refusals);
-    Test.add_func ("/merge/exchange", test_exchange);
+    var suite = new TestSuite ("merge");
+    suite.add (new TestCase ("merge", scratch_up, test_merge, scratch_down));
+    suite.add (new TestCase ("refusals", scratch_up, test_refusals, scratch_down));
+    suite.add (new TestCase ("exchange", scratch_up, test_exchange, scratch_down));
+    TestSuite.get_root ().add_suite ((owned) suite);
     return Test.run ();
 }

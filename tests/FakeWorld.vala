@@ -264,23 +264,6 @@ void forget_ran () {
     put_file ("log", "");
 }
 
-void remove_tree (string path) {
-    if (!FileUtils.test (path, FileTest.IS_SYMLINK) && FileUtils.test (path, FileTest.IS_DIR)) {
-        try {
-            var dir = Dir.open (path);
-            unowned string? name;
-            while ((name = dir.read_name ()) != null) {
-                remove_tree (Path.build_filename (path, name));
-            }
-        } catch (FileError e) {
-            warning ("%s", e.message);
-        }
-        DirUtils.remove (path);
-    } else {
-        FileUtils.unlink (path);
-    }
-}
-
 /* A folder for everything, with the fake programs first on PATH. Before anything looks at the environment. */
 void make_world () {
     try {

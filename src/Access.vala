@@ -50,6 +50,10 @@ namespace Family.Access {
         if (flag (object, "root-helper") || strings (object, "commands").length > 0) {
             return _("runs as administrator");
         }
+        var services = object.has_member ("services") ? object.get_array_member ("services").get_length () : 1;
+        if (services == 0 && (flag (object, "identify-callers") || flag (object, "verify-user"))) {
+            return _("asks for access on this computer");
+        }
         return _("installs background services");
     }
 
@@ -148,6 +152,15 @@ namespace Family.Access {
         }
         if (flag (object, "shares-folders")) {
             result += marked (changes, _("Makes folders you choose available to the app"), "shares-folders");
+        }
+        if (flag (object, "identify-callers")) {
+            result += marked (changes, _("Identify other apps: learns which app is asking it for something"),
+                              "identify-callers");
+        }
+        if (flag (object, "verify-user")) {
+            result += marked (changes,
+                              _("Ask to confirm it's the child: asks for their password or PIN before it does something for them"),
+                              "verify-user");
         }
         if (object.has_member ("devices")) {
             foreach (unowned var node in object.get_array_member ("devices").get_elements ()) {

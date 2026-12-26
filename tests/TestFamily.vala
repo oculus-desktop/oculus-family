@@ -378,6 +378,16 @@ void test_access_hardware () {
     assert_false (Family.Access.untranslated (long_facts).contains ("translations"));
 }
 
+void test_access_features () {
+    var facts = """{"digest":"x","services":[],"identify-callers":true,"verify-user":true,
+                    "changed":{"verify-user":"new"}}""";
+    var lines = Family.Access.lines (facts);
+    assert_cmpint (lines.length, CompareOperator.EQ, 2);
+    assert_true (lines[0].has_prefix ("Identify other apps"));
+    assert_true (lines[1].has_prefix ("New: Ask to confirm"));
+    assert_cmpstr (Family.Access.summary (facts), CompareOperator.EQ, "asks for access on this computer");
+}
+
 void test_access () {
     var facts = """{"digest":"%s","root-helper":true,"commands":["/usr/bin/true"],"host-mounts":false,
         "policies":[{"description":"Take snapshots","auth":"yes"}],
@@ -430,6 +440,7 @@ int main (string[] args) {
     suite.add (new TestCase ("access-system-software", scratch_up, test_access_system_software, scratch_down));
     suite.add (new TestCase ("access-hardware", scratch_up, test_access_hardware, scratch_down));
     suite.add (new TestCase ("access", scratch_up, test_access, scratch_down));
+    suite.add (new TestCase ("access-features", scratch_up, test_access_features, scratch_down));
     TestSuite.get_root ().add_suite ((owned) suite);
     return Test.run ();
 }

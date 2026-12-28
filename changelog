@@ -1,0 +1,48 @@
+* Sun Dec 27 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-15
+- feat: show a parent what an app may ask the computer
+
+* Fri Dec 25 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-14
+- test: give the unit tests their folders from a GLib fixture
+- test: GLib.Test cases for the service's stages and GTestUtils assertions
+- test: run the whole family service against a fake world
+
+* Fri Dec 25 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-13
+- ci: release from a green main
+
+* Fri Dec 25 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-12
+- ci: install oculus-link for the tests
+- build: use the packaged oculus-link library; run tests in CI
+
+* Thu Dec 24 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-11
+- A parent allows installing coding agents as a feature of its own
+
+* Wed Dec 23 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-10
+- A parent allows cloud AI providers as a feature of their own; paired computers of one parent share their parent account; shared link code (oculus-link) is built in
+
+* Wed Dec 23 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-9
+- Supervised accounts have no AI until a parent allows each feature, from Screen Time & Limits and through requests
+
+* Tue Dec 22 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-8
+- Show parents system software and owned folders an app asks for
+
+* Sun Dec 20 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-7
+- Show parents every kind of access an app asks for
+
+* Sun Dec 20 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-6
+- Ask a parent about Android apps, and limit and report them like Flatpaks
+
+* Sun Dec 20 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-5
+- Show a parent what an app may do on the computer, and record their answer
+
+* Wed Dec 16 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-4
+- Remote desktop session overrides the renamed com.oculusdesktop.gala.service
+
+* Tue Dec 15 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-3
+- Let a supervised account install system updates without asking a parent
+
+* Mon Dec 14 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-2
+- Keep a supervised account's activity for its parent
+
+* Mon Dec 14 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-1
+- Initial package: link a parent's computer to a child's and give the parent a remote administrator account
+

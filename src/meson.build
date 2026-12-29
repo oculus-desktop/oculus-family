@@ -46,7 +46,7 @@ if not get_option('relay_only')
             dependency('json-glib-1.0'),
             dependency('gtk4'),
             valac.find_library('posix'),
-            dependency('granite-7', version: '>=7.0'),
+            dependency('granite-9', version: '>=9.0.0'),
             dependency('oculus-link-1'),
         ],
         vala_args: ['--vapidir', meson.project_source_root() / 'vapi', '--pkg', 'config'],
